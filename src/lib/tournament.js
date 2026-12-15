@@ -76,7 +76,7 @@ function roundRobin(ids) {
   return rounds;
 }
 
-export function createTournament({ auctionId, auctionType, teams, humanTeamId, seed = Date.now() }) {
+export function createTournament({ auctionId, auctionType, teams, humanTeamId, humanTeamIds = null, seed = Date.now() }) {
   const t = {
     version: TOURNAMENT_VERSION,
     id: auctionId,
@@ -104,7 +104,7 @@ export function createTournament({ auctionId, auctionType, teams, humanTeamId, s
       textColor: team.textColor || 'text-white',
       logo: team.logo || null,
       manager: team.manager || '',
-      isHuman: team.teamId === humanTeamId,
+      isHuman: humanTeamIds ? humanTeamIds.includes(team.teamId) : team.teamId === humanTeamId,
       squad,
       xiIds: xi.map((p) => p.id),
       battingOrder,
@@ -261,7 +261,7 @@ function bumpStats(t, m) {
   }
 }
 
-function recordResult(t, f, m) {
+export function recordResult(t, f, m) {
   f.result = {
     winnerId: m.result.winnerId,
     loserId: m.result.loserId,
