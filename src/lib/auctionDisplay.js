@@ -1,3 +1,4 @@
+import { computeStructurePenalties } from './squadStructure.js';
 export function getActivityResultPlayer(message, players) {
   if (['sold_card', 'sold', 'unsold'].includes(message.type) && message.metadata?.playerId) {
     return players.find(player => player.id === message.metadata.playerId);
@@ -296,6 +297,7 @@ export const computeSquadDepartmentBalance = (playersWithInfo = [], isDisqualifi
       balanceScore: 0,
       balanceAdjustment: 0,
       balanceVerdict: isDisqualified ? 'Disqualified' : 'Empty',
+      balanceNotes: [],
     };
   }
 
@@ -359,29 +361,35 @@ export const computeSquadDepartmentBalance = (playersWithInfo = [], isDisqualifi
   const keeperCount = wks.length;
 
   let balanceAdjustment = benchBonus;
+  const balanceNotes = [];
+  const penalize = (amount, label) => {
+    balanceAdjustment -= amount;
+    balanceNotes.push({ label, delta: -amount });
+  };
 
   // 1. Wicketkeeper requirement (a viable cricket XI must have a keeper)
   if (keeperCount === 0) {
-    balanceAdjustment -= 4.0;
+    penalize(4.0, 'No wicket-keeper');
   } else {
     balanceAdjustment += 0.5;
   }
 
   // 2. Bowling attack depth (scaled for 5-Player Sprint vs full XI formats)
+  const bowlingLabel = `Only ${bowlingOptions} bowling option${bowlingOptions === 1 ? '' : 's'}`;
   if (isSprint5) {
-    if (bowlingOptions === 0) balanceAdjustment -= 10.0;
-    else if (bowlingOptions === 1) balanceAdjustment -= 3.5;
+    if (bowlingOptions === 0) penalize(10.0, 'No bowlers');
+    else if (bowlingOptions === 1) penalize(3.5, bowlingLabel);
     else if (bowlingOptions === 2) balanceAdjustment += 1.0;
     else balanceAdjustment += 2.0;
   } else {
     if (bowlingOptions === 0) {
-      balanceAdjustment -= 12.0;
+      penalize(12.0, 'No bowlers');
     } else if (bowlingOptions === 1) {
-      balanceAdjustment -= 8.0;
+      penalize(8.0, bowlingLabel);
     } else if (bowlingOptions === 2) {
-      balanceAdjustment -= 5.0;
+      penalize(5.0, bowlingLabel);
     } else if (bowlingOptions === 3) {
-      balanceAdjustment -= 2.0;
+      penalize(2.0, bowlingLabel);
     } else if (bowlingOptions >= 5) {
       balanceAdjustment += 2.0;
     } else if (bowlingOptions >= 4) {
@@ -391,11 +399,11 @@ export const computeSquadDepartmentBalance = (playersWithInfo = [], isDisqualifi
 
   // 3. Batting depth
   if (isSprint5) {
-    if (battingOptions < 3) balanceAdjustment -= 5.0;
+    if (battingOptions < 3) penalize(5.0, 'Too few batters');
     else if (battingOptions >= 4) balanceAdjustment += 1.0;
   } else {
     if (battingOptions < 4) {
-      balanceAdjustment -= 6.0;
+      penalize(6.0, 'Too few batters');
     } else if (battingOptions >= 6) {
       balanceAdjustment += 1.0;
     }
@@ -415,7 +423,7 @@ export const computeSquadDepartmentBalance = (playersWithInfo = [], isDisqualifi
   const bowlUnitAvg = bowlAvg ?? (arAvg ? arAvg * 0.9 : 60);
   const parityGap = Math.abs(batUnitAvg - bowlUnitAvg) / adjustmentScale;
   if (parityGap > 8) {
-    balanceAdjustment -= Number(((parityGap - 8) * 0.35).toFixed(1));
+    penalize(Number(((parityGap - 8) * 0.35).toFixed(1)), 'Batting and bowling quality lopsided');
   }
 
   // 6. Tactical phase coverage (Powerplay, Middle-Overs Spin, Death Bowling, Finishing)
@@ -433,15 +441,27 @@ export const computeSquadDepartmentBalance = (playersWithInfo = [], isDisqualifi
     hasOpener: allTraits.has('Powerplay Opener'),
     hasMiddleAccelerator: allTraits.has('Middle-Overs Accelerator') || allTraits.has('Spin Basher'),
   };
+  // Modern (v2) squads get the stricter structure checks below, which replace
+  // the old finisher / spinner / middle-order trait bonuses.
+  const strictStructure = adjustmentScale < 1;
   if (allTraits.size > 0) {
     if (tacticalCoverage.hasDeathBowler) balanceAdjustment += 0.5;
     if (tacticalCoverage.hasPowerplayBowler) balanceAdjustment += 0.5;
-    if (tacticalCoverage.hasSpinner) balanceAdjustment += 0.5;
-    if (tacticalCoverage.hasFinisher) balanceAdjustment += 0.5;
-    if (tacticalCoverage.hasMiddleAccelerator) balanceAdjustment += 0.5;
+    if (!strictStructure) {
+      if (tacticalCoverage.hasSpinner) balanceAdjustment += 0.5;
+      if (tacticalCoverage.hasFinisher) balanceAdjustment += 0.5;
+      if (tacticalCoverage.hasMiddleAccelerator) balanceAdjustment += 0.5;
+    }
     if (playersWithInfo.length >= 8) {
-      if (!tacticalCoverage.hasDeathBowler) balanceAdjustment -= 1.0;
-      if (!tacticalCoverage.hasFinisher) balanceAdjustment -= 0.5;
+      if (!tacticalCoverage.hasDeathBowler) penalize(1.0, 'No death-overs specialist');
+      if (!strictStructure && !tacticalCoverage.hasFinisher) balanceAdjustment -= 0.5;
+    }
+  }
+
+  // 7. Squad structure: openers vs middle order vs finishers, pace vs spin.
+  if (strictStructure) {
+    for (const note of computeStructurePenalties(playersWithInfo, auctionType).notes) {
+      penalize(-note.delta, note.label);
     }
   }
 
@@ -455,6 +475,7 @@ export const computeSquadDepartmentBalance = (playersWithInfo = [], isDisqualifi
     balanceScore: balancedRating,
     balanceAdjustment: Number(balanceAdjustment.toFixed(2)),
     balanceVerdict: balanceAdjustment >= 0 ? 'Well-Balanced' : 'Imbalanced',
+    balanceNotes: balanceNotes.map((n) => ({ label: n.label, delta: Number((n.delta * adjustmentScale).toFixed(2)) })),
     batAvg,
     bowlAvg,
     arAvg,
