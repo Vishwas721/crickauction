@@ -178,7 +178,8 @@ export function getNextBidAmount(player, currentBid) {
       : 0.01;
     return r4(current + step);
   }
-  return r2(current + (current < 5 ? 0.2 : 0.25));
+  // Steps grow with the price so star bidding wars don't take 100+ bids.
+  return r2(current + (current < 5 ? 0.2 : current < 10 ? 0.25 : current < 20 ? 0.5 : 1));
 }
 
 /**

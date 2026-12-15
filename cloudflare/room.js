@@ -8,7 +8,7 @@ import { buildMega2025InitialTeams } from '../src/data/mega2025Players.js';
 import { getTeamsForMode, pickRandomBotName } from '../src/data/teams.js';
 import { MATCHMAKING_COUNTDOWN_MS, getNextMatchmakingHost } from '../src/lib/matchmaking.js';
 import { formatPurse } from '../src/lib/auctionDisplay.js';
-import { isModernAuctionType, normalizeRatingMode } from '../src/lib/modernPool.js';
+import { isModernAuctionType, normalizeRatingMode, openingTimerMs } from '../src/lib/modernPool.js';
 import { RATING_MODES } from '../src/data/modernRatings.js';
 
 const modes = new Map(Object.entries({
@@ -77,6 +77,7 @@ export function createRoom(id, uid, a, now) {
 export function scheduleBot(r, now) {
   const live = r.currentAuction;
   r.botAt = null;
+  r.botTries = 0;
   if (r.status === 'waiting' && canAutoFill(r) && free(r).length) {
     r.botAt = now + 20000 + Math.floor(Math.random() * 10001);
   } else if (r.status === 'active' && live.status === 'bidding' && r.players.some(p => p.isBot)) {
@@ -131,7 +132,7 @@ function advance(r, now) {
     r.botAt = null;
     return 'AUCTION_STATUS';
   }
-  openLot(r, now, r.settings.bidTimer * 1000);
+  openLot(r, now, openingTimerMs(lotPlayer(r), r.auctionType, r.settings.bidTimer * 1000));
   return 'NEXT_LOT';
 }
 function finish(r) {
@@ -161,6 +162,9 @@ export function alarmRoom(r, now) {
     const proposal = evaluateBotBid({ ...r, ...live, initialBudget: r.settings.budget, player: lotPlayer(r), botTeam: t });
     if (proposal) return bid(r, t.userId, { amount: proposal.nextBid, expectedPlayerId: live.playerId }, now);
   }
+  // Every bot hesitated: look again shortly instead of letting the lot sell cheap.
+  r.botTries = (r.botTries || 0) + 1;
+  if (r.botTries <= 3 && live.timerEndsAt - now > 1500) r.botAt = now + 500 + Math.floor(Math.random() * 700);
 }
 export function nextDeadline(r) {
   return Math.min(r.botAt || Infinity, r.status === 'active' && r.currentAuction.status !== 'paused' ? r.currentAuction.timerEndsAt : Infinity);

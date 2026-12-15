@@ -107,3 +107,13 @@ export function valuationRating(player, fallback = 75) {
   if (player?.ratingScale !== 'v2') return rating;
   return Math.min(97, Math.max(50, 55 + (rating - 71.5) * 1.6));
 }
+
+// Lower sets (5-7) are mostly depth players nobody bids on; open them with a
+// shorter window. Any bid extends the timer as usual.
+export const LOWER_SET_OPEN_MS = 5000;
+export function openingTimerMs(player, auctionType, bidTimerMs) {
+  if (!isModernAuctionType(auctionType) || player?.ratingScale !== 'v2') return bidTimerMs;
+  return modernSetIndex(player) >= 1 + HEADLINE_ROUNDS * ROLE_GROUPS.length
+    ? Math.min(bidTimerMs, LOWER_SET_OPEN_MS)
+    : bidTimerMs;
+}

@@ -37,7 +37,7 @@ export class AuctionRoomDO {
     this.sql.exec('INSERT INTO state (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, JSON.stringify(value));
   }
   snapshot(ws, r) {
-    const { dirty, cooldown, botAt, ...room } = r;
+    const { dirty, cooldown, botAt, botTries, ...room } = r;
     ws.send(JSON.stringify({ type: 'ROOM_SNAPSHOT', room, serverNow: Date.now() }));
   }
   async schedule(r) {
@@ -71,7 +71,7 @@ export class AuctionRoomDO {
         changes(before[key], r[key], [key], diff);
         if (!diff.length) continue;
         this.put(key, r[key]);
-        if (!['dirty','botAt','cooldown'].includes(key)) ops.push(...diff);
+        if (!['dirty','botAt','botTries','cooldown'].includes(key)) ops.push(...diff);
       }
     });
     this.cachedState = r;

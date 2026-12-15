@@ -1,5 +1,5 @@
 import { IPL_PLAYERS } from '../data/players.js';
-import { isModernAuctionType, normalizeRatingMode } from './modernPool.js';
+import { isModernAuctionType, normalizeRatingMode, openingTimerMs } from './modernPool.js';
 import { TEAMS, pickRandomBotName, getTeamBotName, getTeamsForMode, findTeamById } from '../data/teams.js';
 import { calculateCustomTeamState } from '../data/retentions.js';
 import { buildMega2025InitialTeams } from '../data/mega2025Players.js';
@@ -547,7 +547,7 @@ export function localAuctionReducer(state, action) {
         highBidderId: '',
         highBidderName: '',
         highBidderTeamId: '',
-        timerEndsAt: now + timerSec * 1000,
+        timerEndsAt: now + openingTimerMs(nextPlayer, state.auctionType, timerSec * 1000),
         status: 'bidding',
         pausedRemainingMs: null,
       };
@@ -631,7 +631,7 @@ export function localAuctionReducer(state, action) {
         highBidderId: '',
         highBidderName: '',
         highBidderTeamId: '',
-        timerEndsAt: now + timerSec * 1000,
+        timerEndsAt: now + openingTimerMs(nextPlayer, state.auctionType, timerSec * 1000),
         status: 'bidding',
         pausedRemainingMs: null,
       };

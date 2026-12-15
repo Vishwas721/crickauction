@@ -13,23 +13,22 @@ export function calculateBotDelay({
   let delayMs = 400;
   const randMode = randomFn();
 
-  if (currentBid < 3.0) {
-    // Early Price Stage: 70% rapid impulse, 30% mid-timer hesitation
-    if (randMode < 0.70) {
-      delayMs = Math.min(900, timerMs * (0.05 + randomFn() * 0.10));
-    } else {
-      delayMs = timerMs * (0.25 + randomFn() * 0.25);
-    }
+  if (currentBid === 0) {
+    // Opening bid: bots that want the player jump in almost immediately.
+    delayMs = 250 + randomFn() * 350;
+  } else if (currentBid < 5) {
+    // Early price stage: rapid back-and-forth.
+    delayMs = 300 + randomFn() * 600;
+  } else if (currentBid < 12) {
+    // Building: mostly quick, sometimes a short think.
+    delayMs = randMode < 0.8 ? 350 + randomFn() * 550 : 1000 + randomFn() * 1000;
   } else {
-    // High Price / Intense Stage: Mixed blend (Impulse vs Mid-Timer vs Clutch Sniping)
-    if (randMode < 0.35) {
-      // Instant Impulse Reaction
-      delayMs = Math.min(1000, timerMs * (0.08 + randomFn() * 0.12));
-    } else if (randMode < 0.70) {
-      // Mid-Timer Re-evaluation
-      delayMs = timerMs * (0.30 + randomFn() * 0.25);
+    // High price: mostly quick raises, some short thinks, the odd late snipe.
+    if (randMode < 0.55) {
+      delayMs = 400 + randomFn() * 600;
+    } else if (randMode < 0.9) {
+      delayMs = 1200 + randomFn() * 1300;
     } else {
-      // Late Clutch Sniping (final 15–30% of countdown)
       const targetRemainMs = timerMs * (0.15 + randomFn() * 0.15);
       delayMs = remainingMs > targetRemainMs
         ? remainingMs - targetRemainMs
@@ -46,6 +45,8 @@ export function calculateBotDelay({
  * Provides React StrictMode safety by ensuring starting twice cancels
  * any previous interval and maintains at most one active interval.
  */
+const MAX_BOT_RETRIES = 3;
+
 export function createSoloBotLoop({
   getState,
   updateState,
@@ -57,6 +58,7 @@ export function createSoloBotLoop({
   let lastCycleKey = null;
   let scheduledBidAt = 0;
   let allBotsPassed = false;
+  let retries = 0;
 
   function tick(now = Date.now()) {
     const state = typeof getState === 'function' ? getState() : null;
@@ -89,6 +91,7 @@ export function createSoloBotLoop({
         if (cycleKey !== lastCycleKey) {
           lastCycleKey = cycleKey;
           allBotsPassed = false;
+          retries = 0;
           const timerMs = (state.settings?.bidTimer || 10) * 1000;
           if (remaining > 500) {
             const delay = calculateBotDelay({
@@ -108,9 +111,15 @@ export function createSoloBotLoop({
           if (updatedLot && updatedLot.highBidderId !== currentLot.highBidderId) {
             return 'BOT_BID';
           }
-          // No bot wanted to bid: let timer run down naturally
-          allBotsPassed = true;
-          scheduledBidAt = 0;
+          // Every bot hesitated this time. Look again shortly (bots that still
+          // value the player can come back in); give up only after a few tries.
+          retries += 1;
+          if (retries <= MAX_BOT_RETRIES && remaining > 1500) {
+            scheduledBidAt = now + 500 + Math.random() * 700;
+          } else {
+            allBotsPassed = true;
+            scheduledBidAt = 0;
+          }
         }
 
         return 'WAIT';
