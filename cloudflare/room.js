@@ -8,6 +8,8 @@ import { buildMega2025InitialTeams } from '../src/data/mega2025Players.js';
 import { getTeamsForMode, pickRandomBotName } from '../src/data/teams.js';
 import { MATCHMAKING_COUNTDOWN_MS, getNextMatchmakingHost } from '../src/lib/matchmaking.js';
 import { formatPurse } from '../src/lib/auctionDisplay.js';
+import { isModernAuctionType, normalizeRatingMode } from '../src/lib/modernPool.js';
+import { RATING_MODES } from '../src/data/modernRatings.js';
 
 const modes = new Map(Object.entries({
   mega: [120, 25, 8], mega2025: [120, 25, 8], mini: [130, 25, 8], hundred: [2.05, 16, 4],
@@ -64,7 +66,8 @@ export function createRoom(id, uid, a, now) {
     isPublic: a.isPublic === true, isMatchmaking: a.isMatchmaking === true, auctionType: a.auctionType,
     squadLimit, overseasLimit, settings: { budget, bidTimer: 10, autoFillBots: false,
       ...(a.auctionType === 'mini' && { miniRoster: '2027-12-03' }),
-      ...(a.auctionType === 'legends' && { legendsRoster: 'v2' }) }, createdAt: now,
+      ...(a.auctionType === 'legends' && { legendsRoster: 'v2' }),
+      ...(isModernAuctionType(a.auctionType) && { ratingMode: normalizeRatingMode(a.ratingMode) }) }, createdAt: now,
     playerOrder: generatePlayerOrder(a.auctionType), currentIndex: 0, currentAuction: { status: 'waiting' },
     players: [], bannedPlayers: [], roomTeams: [], messages: [], cooldown: {}, botAt: null };
   if (r.isMatchmaking) r.matchmakingEndsAt = now + MATCHMAKING_COUNTDOWN_MS;
@@ -240,9 +243,13 @@ export function command(r, uid, a, now) {
     log(r, now, target.name + ' has been removed from the session.');
     return 'PLAYER_REMOVED';
   }
-  if (['start','kick','addBot','removeBot','fill','reset','cancel','convert'].includes(a.type)) {
+  if (['start','kick','addBot','removeBot','fill','reset','cancel','convert','ratingMode'].includes(a.type)) {
     requireRule(r.status === 'waiting', 'This lobby is closed.');
-    if (a.type === 'start') {
+    if (a.type === 'ratingMode') {
+      requireRule(isModernAuctionType(r.auctionType) && RATING_MODES.includes(a.mode), 'Invalid rating mode.');
+      r.settings.ratingMode = a.mode;
+      log(r, now, 'Player ratings set to ' + a.mode + ' version.');
+    } else if (a.type === 'start') {
       requireRule(r.players.filter(p => p.team).length >= 2, 'Add at least 2 teams to start the auction.');
       r.status = 'active';
       openLot(r, now, 15000);
