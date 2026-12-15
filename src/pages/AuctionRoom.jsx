@@ -678,6 +678,8 @@ const AuctionRoom = () => {
    }, []);
 
    const isAdmin = isSoloVsBots || currentAuction?.hostId === user?.uid;
+   // Private-room hosts can fast-forward too: the AI drafts the rest for every team.
+   const canFastForward = !spectateMode && (isSoloVsBots || (isAdmin && !currentAuction?.isPublic && !currentAuction?.isMatchmaking));
    const currentBid = displayAuctionState?.currentBid || 0;
    const nextBidAmount = getNextBidAmount(currentPlayer, currentBid);
    const isMini = currentAuction?.auctionType === 'mini' || currentAuction?.type === 'mini';
@@ -1325,7 +1327,7 @@ const AuctionRoom = () => {
 
             <div className="flex items-center gap-1 sm:gap-3 shrink-0">
                {/* Solo vs AI Bots Fast Forward / Finish Button */}
-               {isSoloVsBots && !spectateMode && (
+               {canFastForward && (
                   <button
                      onClick={() => setShowFastForwardConfirm(true)}
                      disabled={isFastForwarding}
@@ -2635,7 +2637,9 @@ const AuctionRoom = () => {
             isOpen={showFastForwardConfirm}
             title="Fast Forward to Finish?"
             description={
-               (team?.squad?.length || 0) < toFiniteNumber(currentAuction?.squadLimit, 25)
+               !isSoloVsBots
+                  ? 'The AI will bid on every remaining player for ALL teams, including you and your friends, until every squad is complete. The auction then ends for everyone.'
+                  : (team?.squad?.length || 0) < toFiniteNumber(currentAuction?.squadLimit, 25)
                   ? `Your squad currently has ${team?.squad?.length || 0}/${toFiniteNumber(currentAuction?.squadLimit, 25)} players. The remaining lots will be simulated exclusively among the AI bots, and your squad will remain as-is. Finish and review final results?`
                   : "Simulate all remaining rounds for the AI bots and advance straight to the final review page?"
             }

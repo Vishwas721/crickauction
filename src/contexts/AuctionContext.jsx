@@ -264,7 +264,8 @@ export const AuctionProvider = ({ children }) => {
     return send(id, { type: 'pass', expectedPlayerId: live?.playerId, expectedStatus: live?.status });
   };
   const votePassLot = passCurrentLot;
-  const fastForwardAuctionSolo = id => local(id) && updateLocalSoloState({ type: 'FAST_FORWARD', now: Date.now() });
+  // Solo: bots finish the auction locally. Private rooms: the host asks the server to AI-draft the rest.
+  const fastForwardAuctionSolo = id => (local(id) ? updateLocalSoloState({ type: 'FAST_FORWARD', now: Date.now() }) : send(id, { type: 'fastForward' }));
   const startAuction = id => send(id, { type: 'start' });
   const kickPlayer = (id, p) => send(id, { type: 'kick', target: p.id });
   const updatePlayerTeam = (id, uid, team) => send(id, { type: 'team', team });

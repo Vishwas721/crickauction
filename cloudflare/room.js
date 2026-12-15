@@ -2,7 +2,7 @@ import { generatePlayerOrder, getPlayerByOrderIndex, getNextUnsoldPlayerIndex, g
 import { transactBid, transactTeamSale } from '../src/lib/auctionTransactions.js';
 import { calculateBotDelay } from '../src/lib/soloAuctionSession.js';
 import { evaluateBotBid } from '../src/lib/botEngine.js';
-import { simulateBotLot } from '../src/lib/botSimulation.js';
+import { simulateBotLot, simulateRemainingAuction } from '../src/lib/botSimulation.js';
 import { calculateCustomTeamState } from '../src/data/retentions.js';
 import { buildMega2025InitialTeams } from '../src/data/mega2025Players.js';
 import { getTeamsForMode, pickRandomBotName } from '../src/data/teams.js';
@@ -140,6 +140,31 @@ function finish(r) {
   r.currentAuction.status = 'completed';
   r.botAt = null;
   return 'AUCTION_STATUS';
+}
+// Private rooms: the AI drafts every remaining lot for every team (humans
+// included), so all squads are completed and the auction ends.
+function fastForward(r, now) {
+  requireRule(!r.isPublic && !r.isMatchmaking, 'Fast forward is only available in private rooms.');
+  const live = r.currentAuction;
+  const result = simulateRemainingAuction({
+    auctionType: r.auctionType,
+    playerOrder: r.playerOrder,
+    currentPlayerIndex: r.currentIndex,
+    currentLive: live.status === 'bidding' ? live : null,
+    humanUserId: '',
+    teams: r.roomTeams,
+    settings: r.settings,
+    squadLimit: r.squadLimit,
+    overseasLimit: r.overseasLimit,
+  });
+  r.roomTeams = Array.isArray(result) ? result : result.simulatedTeams;
+  for (const p of r.players) {
+    const team = r.roomTeams.find(t => t.userId === p.id);
+    if (team) Object.assign(p, { spent: team.spent, squadCount: team.squad.length });
+  }
+  r.fastForwarded = true;
+  log(r, now, 'Host fast-forwarded: the AI drafted the remaining players for every team.');
+  return finish(r);
 }
 function addBot(r, team) {
   seat(r, 'bot_' + team, pickRandomBotName(r.players.map(p => p.name), Math.random, r.auctionType), team, true);
@@ -282,6 +307,7 @@ export function command(r, uid, a, now) {
   }
   requireRule(r.status === 'active', 'Auction is not active.');
   if (a.type === 'end') return finish(r);
+  if (a.type === 'fastForward') return fastForward(r, now);
   if (a.type === 'settings') {
     requireRule([5,10,15,20].includes(a.bidTimer), 'Invalid timer.');
     r.settings.bidTimer = a.bidTimer;
