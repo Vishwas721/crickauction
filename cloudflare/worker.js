@@ -16,6 +16,7 @@ function isAllowedOrigin(origin) {
     const host = hostname.toLowerCase();
     return (
       host === 'crickauction.in' ||
+      host === 'crickauction.my-crickauction.workers.dev' ||
       host.endsWith('.crickauction.in') ||
       host === 'localhost' ||
       host === '127.0.0.1' ||
