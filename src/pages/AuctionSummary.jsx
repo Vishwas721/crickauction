@@ -360,6 +360,9 @@ const AuctionSummary = () => {
     : ((activeTeams || []).find((t) => user?.uid && t.userId === user.uid)?.teamId || '');
   const showTournament = Boolean(tournamentTeamId && (activeTeams || []).length >= 2 && canPlayTournament(activeAuction?.auctionType || 'mega'));
   const existingTournament = showTournament ? loadTournament(id) : null;
+  // Multiplayer rooms: the friends' tournament runs live on the room server.
+  const showLiveTournament = !isLocalSoloOwner && !String(id).startsWith('SOLO-') && (activeTeams || []).length >= 2 &&
+    canPlayTournament(activeAuction?.auctionType || 'mega');
   const openTournament = () => {
     const existing = loadTournament(id);
     if (!existing || existing.humanTeamId !== tournamentTeamId) {
@@ -489,13 +492,22 @@ const AuctionSummary = () => {
         </nav>
 
         <div className="flex items-center gap-2">
+        {showLiveTournament && (
+          <Link
+            to={`/tournament/${id}/live`}
+            className="flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black uppercase tracking-wider text-black transition-colors hover:bg-amber-300 active:scale-[0.98]"
+          >
+            <Swords size={13} /> Live Tournament
+          </Link>
+        )}
         {showTournament && (
           <button
             type="button"
             onClick={openTournament}
-            className="flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black uppercase tracking-wider text-black transition-colors hover:bg-amber-300 active:scale-[0.98] cursor-pointer"
+            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black uppercase tracking-wider transition-colors active:scale-[0.98] cursor-pointer ${showLiveTournament ? 'border border-white/15 bg-white/5 text-slate-200 hover:bg-white/10' : 'bg-amber-400 text-black hover:bg-amber-300'}`}
+            title={showLiveTournament ? 'Play the tournament on your own, with every other team run by the AI' : undefined}
           >
-            <Swords size={13} /> {existingTournament ? 'Continue Tournament' : 'Play Tournament'}
+            <Swords size={13} /> {showLiveTournament ? (existingTournament ? 'Solo vs AI ▸' : 'Solo vs AI') : (existingTournament ? 'Continue Tournament' : 'Play Tournament')}
           </button>
         )}
         {isLocalSoloOwner && activeTeams?.length > 1 && (
