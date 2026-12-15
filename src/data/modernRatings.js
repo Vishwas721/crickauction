@@ -40,7 +40,7 @@ export const MODERN_RATINGS = {
   'Suryakumar Yadav':       [96.5, 92.0, 89.4],
 
   // ── Batters ───────────────────────────────────────────────────
-  'Vaibhav Sooryavanshi':   [96.0, 91.8, 96.0],
+  'Vaibhav Sooryavanshi':   [96.0, 85.4, 96.0], // two seasons: elite form, short career
   'Shubman Gill':           [94.8, 91.0, 94.4],
   'Sai Sudharsan':          [93.6, 91.2, 93.6],
   'Yashasvi Jaiswal':       [93.4, 89.6, 89.8],
