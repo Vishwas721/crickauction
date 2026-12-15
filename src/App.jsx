@@ -28,6 +28,7 @@ const routes = [
   ['/auction/:id', () => import('./pages/AuctionRoom')],
   ['/summary/:id', () => import('./pages/AuctionSummary')],
   ['/tournament/:id', () => import('./pages/Tournament')],
+  ['/tournament/:id/live', () => import('./pages/LiveTournament')],
   ['/profile', () => import('./pages/Profile')],
   ['*', () => import('./pages/NotFound')],
 ].map(([path, load]) => ({ path, load, element: React.createElement(lazy(load)) }))
