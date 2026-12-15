@@ -215,7 +215,7 @@ export function simulateHumanMatch(t) {
 }
 
 // ── Results & stats ───────────────────────────────────────────────────────────
-function scorecard(m) {
+export function matchScorecard(m) {
   return m.innings.map((inn) => ({
     battingId: inn.battingId,
     bowlingId: inn.bowlingId,
@@ -269,7 +269,7 @@ function recordResult(t, f, m) {
     potmName: Object.values(m.teams).flatMap((s) => s.xi).find((p) => p.id === m.result.potm)?.name || '',
     tossWinner: m.toss?.winner,
     tossDecision: m.toss?.decision,
-    scorecard: scorecard(m),
+    scorecard: matchScorecard(m),
   };
   bumpStats(t, m);
   advanceStage(t);

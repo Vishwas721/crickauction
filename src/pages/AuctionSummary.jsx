@@ -1,6 +1,6 @@
 import { roomRequest } from '../lib/roomSocket';
 import React, { useState, useMemo, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuction } from '../contexts/AuctionContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useQuota } from '../contexts/QuotaContext';
@@ -8,6 +8,7 @@ import { IPL_PLAYERS } from '../data/players';
 import { TEAMS, getTeamsForMode, findTeamById } from '../data/teams';
 import { ALL_PLAYERS, auctionPlayerById } from '../lib/auctionRules';
 import { toPng } from 'html-to-image';
+import { canPlayTournament, createTournament, loadTournament, saveTournament } from '../lib/tournament';
 import confetti from 'canvas-confetti';
 import { fetchAuctionRecord, fetchTeamsForAuction } from '../lib/directoryApi';
 import { db } from '../lib/firestore';
@@ -26,7 +27,8 @@ import {
   Download,
   Loader2,
   AlertCircle,Sparkles,
-  ArrowLeftRight
+  ArrowLeftRight,
+  Swords
 } from 'lucide-react';
 import PageBackground from '../components/PageBackground';
 import SquadRating from '../components/SquadRating';
@@ -351,6 +353,33 @@ const AuctionSummary = () => {
     return human?.teamId || activeTeams?.[0]?.teamId || '';
   }, [activeTeams, activeAuction]);
 
+  const navigate = useNavigate();
+  // Tournament: the viewer plays their own team; every other team is AI.
+  const tournamentTeamId = isLocalSoloOwner
+    ? summaryHumanTeamId
+    : ((activeTeams || []).find((t) => user?.uid && t.userId === user.uid)?.teamId || '');
+  const showTournament = Boolean(tournamentTeamId && (activeTeams || []).length >= 2 && canPlayTournament(activeAuction?.auctionType || 'mega'));
+  const existingTournament = showTournament ? loadTournament(id) : null;
+  const openTournament = () => {
+    const existing = loadTournament(id);
+    if (!existing || existing.humanTeamId !== tournamentTeamId) {
+      const teams = (activeTeams || []).map((rt) => {
+        const rawSquad = Array.isArray(rt.squad) ? rt.squad : Object.values(rt.squad || {});
+        const info = findTeamById(rt.teamId) || {};
+        return {
+          teamId: rt.teamId,
+          name: info.shortName || info.name || rt.teamId,
+          color: info.color,
+          textColor: info.textColor,
+          logo: info.logo,
+          squad: rawSquad.map((s) => auctionPlayerById(typeof s === 'string' ? s : s?.id, activeAuction)).filter(Boolean),
+        };
+      });
+      saveTournament(createTournament({ auctionId: id, auctionType: activeAuction?.auctionType || 'mega', teams, humanTeamId: tournamentTeamId }));
+    }
+    navigate(`/tournament/${id}`);
+  };
+
   const handleSummaryTrade = ({ fromTeamId, toTeamId, offerPlayerIds, requestPlayerIds }) => {
     const saved = loadLocalSoloRoom(id);
     if (!saved) return;
@@ -459,6 +488,16 @@ const AuctionSummary = () => {
           <span aria-current="page" className="text-white">Summary</span>
         </nav>
 
+        <div className="flex items-center gap-2">
+        {showTournament && (
+          <button
+            type="button"
+            onClick={openTournament}
+            className="flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black uppercase tracking-wider text-black transition-colors hover:bg-amber-300 active:scale-[0.98] cursor-pointer"
+          >
+            <Swords size={13} /> {existingTournament ? 'Continue Tournament' : 'Play Tournament'}
+          </button>
+        )}
         {isLocalSoloOwner && activeTeams?.length > 1 && (
           <button
             type="button"
@@ -468,6 +507,7 @@ const AuctionSummary = () => {
             <ArrowLeftRight size={13} /> Trade
           </button>
         )}
+        </div>
       </header>
 
       <div className="relative z-10 w-full max-w-5xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
