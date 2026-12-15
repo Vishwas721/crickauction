@@ -21,7 +21,6 @@ crons = ["30 23 * * *"]
 
 [vars]
 FIREBASE_PROJECT_ID = "my-crickauction"
-ADMIN_EMAIL = "shaurya01836@gmail.com"
 
 [[durable_objects.bindings]]
 name = "AUCTION_ROOMS"
