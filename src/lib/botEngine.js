@@ -1,4 +1,5 @@
 import { IPL_PLAYERS } from '../data/players.js';
+import { valuationRating } from './modernPool.js';
 import { TEAMS } from '../data/teams.js';
 import { countOverseas, isOverseasPlayer, toFiniteNumber } from './auctionDisplay.js';
 import { ALL_PLAYERS, getNextBidAmount } from './auctionRules.js';
@@ -191,7 +192,7 @@ export function computeBotValuation({
   }
 
   // 2. Player rating scaling for modern players (baseline 78 = average starter)
-  const rating = Number(player.rating) || 75;
+  const rating = valuationRating(player, 75);
   const ratingMult = isLegendPlayer ? 1.0 : Math.max(0.65, Math.pow(rating / 78, 1.85));
 
   // 3. Franchise loyalty & icon affinity (boost if player belongs/belonged to this team)
@@ -527,7 +528,7 @@ export function evaluateBotBid({
   }
 
   // No-steal floor: high-rated stars sitting at opening bid don't slip through unsold
-  if (currentBid === 0 && (Number(player.rating) || 0) >= 82) {
+  if (currentBid === 0 && valuationRating(player, 0) >= 82) {
     baseBidChance = Math.max(baseBidChance, 0.98);
   }
 
