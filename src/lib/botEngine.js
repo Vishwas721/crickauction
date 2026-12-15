@@ -1,5 +1,6 @@
 import { IPL_PLAYERS } from '../data/players.js';
 import { valuationRating } from './modernPool.js';
+import { slotNeedMultiplier } from './squadStructure.js';
 import { TEAMS } from '../data/teams.js';
 import { countOverseas, isOverseasPlayer, toFiniteNumber } from './auctionDisplay.js';
 import { ALL_PLAYERS, getNextBidAmount } from './auctionRules.js';
@@ -156,6 +157,22 @@ function seededUnit(str) {
   return (h >>> 0) / 4294967295;
 }
 
+// Price (Cr) a modern-pool player is worth in a 120 Cr / 25-player mega
+// auction, by v2 rating. Other formats scale it by purse per slot.
+const RATING_PRICE_POINTS = [[70, 0.3], [76, 0.6], [80, 1.5], [83, 3], [86, 5.5], [89, 9], [92, 14], [95, 20], [98, 26]];
+function ratingAnchorValue(rating, initialBudget = 120, squadLimit = 25) {
+  const r = Number(rating) || 70;
+  let value = RATING_PRICE_POINTS[0][1];
+  for (let i = 1; i < RATING_PRICE_POINTS.length; i += 1) {
+    const [r0, v0] = RATING_PRICE_POINTS[i - 1];
+    const [r1, v1] = RATING_PRICE_POINTS[i];
+    if (r <= r1) { value = v0 + ((Math.max(r, r0) - r0) / (r1 - r0)) * (v1 - v0); break; }
+    value = v1;
+  }
+  const perSlot = (initialBudget || 120) / Math.max(1, squadLimit);
+  return value * Math.pow(perSlot / 4.8, 0.45);
+}
+
 /**
  * Computes a bot's max valuation for a player.
  * Returns a value in Cr that varies per team, per player, and per auction run.
@@ -281,6 +298,15 @@ export function computeBotValuation({
     }
   }
 
+  // Modern pool: squad needs come from the same slot rules the final score uses.
+  const isV2 = player.ratingScale === 'v2';
+  if (isV2) {
+    const squadPlayers = squad
+      .map((s) => ALL_PLAYERS.find((p) => p.id === (typeof s === 'string' ? s : s?.id)) || (typeof s === 'object' ? s : null))
+      .filter(Boolean);
+    tacticalNeedMult = slotNeedMultiplier(player, squadPlayers, auctionType, squadLimit - squadCount);
+  }
+
   // 5. Team preferences & manager archetypes
   const prefs = TEAM_PREFERENCES[teamId] || {};
   let personalityMult = 1.0;
@@ -364,7 +390,13 @@ function computeIplStatsMultiplier(player) {
   const modeBudgetScale = isHundredMode ? 1.0 : squadLimit <= 5 ? 1.45 : squadLimit <= 11 ? 1.20 : 1.0;
   const isEarlyCoreSet = set === 'Marquee Set 1' || set === 'Set 1' || set === 'Set 2';
   const earlyFloorMult = (squadCount <= 2 && budgetUsed <= 0.15 && isEarlyCoreSet) ? 1.18 : 1.0;
-  let maxVal = effectiveBase * willingnessFactor * ratingMult * statsMult * loyaltyMult * roleNeedMult * tacticalNeedMult * personalityMult * archetypeMult * urgencyBoost * squadUrgency * benchCoolMult * osScarcityMult * modeBudgetScale * earlyFloorMult;
+  // Modern pool: value comes from rating (not base price), scaled to the
+  // format's purse per slot, so a 96-rated youngster on a 0.3 Cr base is
+  // priced like the star he is.
+  let maxVal = isV2
+    ? ratingAnchorValue(player.rating, initialBudget, squadLimit) * (0.85 + roll * 0.3)
+      * loyaltyMult * roleNeedMult * tacticalNeedMult * archetypeMult * squadUrgency * benchCoolMult * osScarcityMult
+    : effectiveBase * willingnessFactor * ratingMult * statsMult * loyaltyMult * roleNeedMult * tacticalNeedMult * personalityMult * archetypeMult * urgencyBoost * squadUrgency * benchCoolMult * osScarcityMult * modeBudgetScale * earlyFloorMult;
 
   // Mini Auction purse-spending target: teams spend their remaining purse across remaining slots
   if (isMiniAuction && !isHundredMode && avgPerSlot >= 1.5) {
@@ -386,7 +418,10 @@ function computeIplStatsMultiplier(player) {
 
   // Uncapped / fringe ceiling guard (Mega/Classic only; Mini teams with big purses bid freely on uncapped gems)
   const isUncappedOrFringe = /^U[A-Z]+\d$/.test(set) || set === 'Set 4' || set === 'Set 5' || (basePrice <= 0.50 && rating < 76);
-  if (!isMiniAuction && isUncappedOrFringe && !isHundredMode && slotsLeft > 3) {
+  if (isV2) {
+    // Only genuinely unproven players are capped; good youngsters bid freely.
+    if (!isMiniAuction && player.rating < 80 && slotsLeft > 3) maxVal = Math.min(maxVal, player.rating >= 77 ? 2.5 : 1.5);
+  } else if (!isMiniAuction && isUncappedOrFringe && !isHundredMode && slotsLeft > 3) {
     maxVal = Math.min(maxVal, rating >= 76 ? 5.5 : 3.5);
   }
 
@@ -465,6 +500,16 @@ export function evaluateBotBid({
     : (squadLimit <= 5 ? 3 : squadLimit <= 11 ? 5 : 9);
   if (currentRoleCount >= maxPerRole && slotsRemaining > 2) return null;
 
+  // Modern pool: never fill the last slot without a keeper (the final score
+  // punishes a keeper-less squad hard).
+  if (player.ratingScale === 'v2' && slotsRemaining === 1 && player.role !== 'Wicket-Keeper') {
+    const hasKeeper = currentSquad.some((s) => {
+      const role = typeof s === 'object' && s?.role ? s.role : ALL_PLAYERS.find(p => p.id === (typeof s === 'string' ? s : s?.id))?.role;
+      return role === 'Wicket-Keeper';
+    });
+    if (!hasKeeper) return null;
+  }
+
   // 5. Calculate the next incremental bid amount
   const nextBid = getNextBidAmount(player, currentBid);
 
@@ -489,7 +534,9 @@ export function evaluateBotBid({
     budgetRemaining,
     initialBudget,
     auctionType,
-    randomFn,
+    // Always the stable per-auction roll: re-rolling a bot's opinion on every
+    // check let whole rooms lose interest at once and stars sold for peanuts.
+    randomFn: Math.random,
   });
 
   // 8. Bidding decision — only bid if next bid is within valuation

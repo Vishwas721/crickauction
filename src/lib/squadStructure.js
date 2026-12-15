@@ -107,3 +107,35 @@ export function computeStructurePenalties(players = [], auctionType = 'mega') {
 
   return { adjustment: notes.reduce((sum, n) => sum + n.delta, 0), notes };
 }
+
+// How much a bot should want this player given the slots its squad still
+// needs. Mirrors the penalty rules so bots build proper XIs.
+export function slotNeedMultiplier(player, squadPlayers = [], auctionType = 'mega', slotsLeft = 1) {
+  const rules = RULES[auctionType] || RULES.mega;
+  const me = deriveSlots(player);
+  const squad = squadPlayers.map(deriveSlots);
+  const batting = squad.map((s) => s.bat).filter((bat) => bat.size > 0);
+
+  const owners = fillSlots(rules.slots, batting);
+  const openSlots = rules.slots.filter((_, si) => owners[si] === -1);
+  const fillsBatSlot = openSlots.some((letters) => letters.some((l) => me.bat.has(l)));
+  const pace = squad.filter((s) => s.bowl === 'P').length;
+  const spin = squad.filter((s) => s.bowl === 'S').length;
+  const fillsBowl = (me.bowl === 'P' && pace < rules.minPace) || (me.bowl === 'S' && spin < rules.minSpin);
+  const needKeeper = !squadPlayers.some((p) => p?.role === 'Wicket-Keeper');
+  const fillsKeeper = needKeeper && player?.role === 'Wicket-Keeper';
+  const unmet = openSlots.length + Math.max(0, rules.minPace - pace) + Math.max(0, rules.minSpin - spin) + (needKeeper ? 1 : 0);
+
+  const pureOpener = me.bat.size === 1 && me.bat.has('O');
+  const pureOpeners = squad.filter((s) => s.bat.size === 1 && s.bat.has('O')).length;
+  if (pureOpener && pureOpeners >= rules.maxOpeners) return 0.4;
+
+  if (fillsBatSlot || fillsBowl || fillsKeeper) {
+    // The fuller the squad, the more a missing piece is worth.
+    const late = squad.length >= slotsLeft; // squad at least half full
+    return late && slotsLeft <= unmet + 1 ? 1.6 : squad.length >= 3 ? 1.3 : 1.12;
+  }
+  // Squad is running out of room and this player fixes nothing.
+  if (unmet > 0 && slotsLeft <= unmet && squad.length >= slotsLeft) return 0.45;
+  return squad.length >= 3 ? 0.88 : 1.0;
+}
