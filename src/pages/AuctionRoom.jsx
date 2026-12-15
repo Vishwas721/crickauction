@@ -49,6 +49,7 @@ import { joinOnFirstSnapshot } from '../lib/roomSocket';
 import { isLocalRoom, loadLocalSoloRoom } from '../lib/localAuctionEngine';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 import { ALL_PLAYERS, auctionPlayerById, bandSetLabel, getNextBidAmount, generatePlayerOrder, getPlayerByOrderIndex, getPlayerPoolForMode, modernSetIndex, modernSetNames } from '../lib/auctionRules';
+import { slotBadges } from '../lib/squadStructure';
 import {
    computeTeamSpent,
    countOverseas,
@@ -1789,6 +1790,23 @@ const AuctionRoom = () => {
                                                    <span className="inline-flex items-center leading-none bg-white/5 border border-white/10 text-slate-300 text-[6.5px] sm:text-[9px] font-pixel px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-full uppercase tracking-widest">
                                                       {currentPlayer.type}
                                                    </span>
+                                                   {currentPlayer.ratingScale === 'v2' && (() => {
+                                                      const { optimal, labels } = slotBadges(currentPlayer);
+                                                      return (
+                                                         <>
+                                                            {optimal && (
+                                                               <span title="Can open, bat in the middle order and finish" className="inline-flex items-center leading-none bg-amber-400/15 border border-amber-300/40 text-amber-200 text-[6.5px] sm:text-[9px] font-pixel px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-full uppercase tracking-widest">
+                                                                  ★ Optimal
+                                                               </span>
+                                                            )}
+                                                            {labels.map((label) => (
+                                                               <span key={label} className="inline-flex items-center leading-none bg-white/5 border border-white/10 text-slate-400 text-[6.5px] sm:text-[9px] font-pixel px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-full uppercase tracking-widest">
+                                                                  {label}
+                                                               </span>
+                                                            ))}
+                                                         </>
+                                                      );
+                                                   })()}
                                                 </div>
                                                 <h2 
                                                    className="text-base sm:text-2xl md:text-3xl lg:text-4xl font-pixel tracking-tight text-white leading-tight truncate drop-shadow-[0_2px_12px_rgba(255,255,255,0.08)]" 

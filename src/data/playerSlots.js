@@ -6,6 +6,16 @@
 // src/lib/squadStructure.js); these entries fix where the traits are wrong
 // or incomplete.
 export const SLOT_OVERRIDES = {
+  // Optimal: can open, bat in the middle and finish
+  'Will Jacks': 'OMF/S',
+  'Marcus Stoinis': 'OMF/P',
+  'Liam Livingstone': 'OMF/S',
+  'Cameron Green': 'OMF/P',
+  'Glenn Phillips': 'OMF/S',
+  'Sam Curran': 'OMF/P',
+  'Ben Stokes': 'OMF/P',
+  'Sikandar Raza': 'OMF/S',
+
   // Openers
   'Virat Kohli': 'O/-',
   'Rohit Sharma': 'O/-',
@@ -23,7 +33,6 @@ export const SLOT_OVERRIDES = {
   'Tom Banton': 'OM/-',
   'Sunil Narine': 'O/S',
   'Rachin Ravindra': 'O/S',
-  'Will Jacks': 'OM/S',
   'Jacob Bethell': 'OM/S',
 
   // Middle order
@@ -34,7 +43,6 @@ export const SLOT_OVERRIDES = {
   'Rahul Tripathi': 'M/-',
   'Manish Pandey': 'M/-',
   'Daryl Mitchell': 'M/-',
-  'Cameron Green': 'M/P',
   'Wiaan Mulder': 'M/P',
   'Axar Patel': 'M/S',
   'Washington Sundar': 'M/S',
@@ -46,10 +54,7 @@ export const SLOT_OVERRIDES = {
   'Tristan Stubbs': 'MF/-',
   'Shivam Dube': 'MF/-',
   'Sherfane Rutherford': 'MF/-',
-  'Marcus Stoinis': 'MF/P',
-  'Sam Curran': 'MF/P',
   'Nitish Kumar Reddy': 'MF/P',
-  'Ben Stokes': 'MF/P',
   'Naman Dhir': 'MF/S',
   'Mahipal Lomror': 'MF/S',
 
