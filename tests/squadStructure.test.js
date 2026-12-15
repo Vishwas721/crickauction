@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { IPL_PLAYERS } from '../src/data/players.js';
 import { auctionPlayerById } from '../src/lib/auctionRules.js';
 import { computeSquadDepartmentBalance } from '../src/lib/auctionDisplay.js';
-import { computeStructurePenalties, deriveSlots } from '../src/lib/squadStructure.js';
+import { computeStructurePenalties, deriveSlots, slotBadges } from '../src/lib/squadStructure.js';
 
 const room = { auctionType: 'sprint11', settings: { ratingMode: 'current' } };
 const squad = (names) => names.map((n) => auctionPlayerById(IPL_PLAYERS.find((p) => p.name === n).id, room));
@@ -42,4 +42,27 @@ test('sprint needs an opener, a middle/finisher bat, a pacer and a spinner', () 
   assert.ok(!labels.includes('No spinner'));
   const good = computeStructurePenalties(squad(['Shubman Gill', 'Heinrich Klaasen', 'Hardik Pandya', 'Rashid Khan', 'Jasprit Bumrah']), 'sprint5');
   assert.equal(good.notes.length, 0);
+});
+
+test('Optimal tag: Will Jacks can open, play in the middle and finish', () => {
+  const jacks = slotBadges({ name: 'Will Jacks' });
+  assert.equal(jacks.optimal, true);
+  assert.deepEqual(jacks.labels, ['Spin']);
+  assert.equal(slotBadges({ name: 'Virat Kohli' }).optimal, false);
+  assert.deepEqual(slotBadges({ name: 'Virat Kohli' }).labels, ['Opener']);
+});
+
+test('mega: stacking openers is punished even in a big squad', () => {
+  const megaRoom = { auctionType: 'mega', settings: { ratingMode: 'current' } };
+  const mega = (names) => names.map((n) => auctionPlayerById(IPL_PLAYERS.find((p) => p.name === n).id, megaRoom));
+  const core = ['Heinrich Klaasen', 'Suryakumar Yadav', 'Tilak Varma', 'Shreyas Iyer', 'Rinku Singh', 'Tim David',
+    'Hardik Pandya', 'Axar Patel', 'Rashid Khan', 'Kuldeep Yadav', 'Varun Chakaravarthy', 'Jasprit Bumrah',
+    'Arshdeep Singh', 'Kagiso Rabada', 'Jofra Archer', 'Bhuvneshwar Kumar'];
+  const tenOpeners = ['Virat Kohli', 'Rohit Sharma', 'Shubman Gill', 'Vaibhav Sooryavanshi', 'Priyansh Arya',
+    'Yashasvi Jaiswal', 'Travis Head', 'Phil Salt', 'Prabhsimran Singh', 'Ryan Rickelton'];
+  const notes = computeStructurePenalties(mega([...core, ...tenOpeners]), 'mega').notes;
+  const stack = notes.find((n) => n.label.startsWith('Too many openers'));
+  assert.ok(stack && stack.delta <= -9, JSON.stringify(notes));
+  const sensible = computeStructurePenalties(mega([...core, ...tenOpeners.slice(0, 4)]), 'mega').notes;
+  assert.ok(!sensible.some((n) => n.label.startsWith('Too many openers')));
 });

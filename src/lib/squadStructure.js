@@ -5,6 +5,17 @@ import { SLOT_OVERRIDES } from '../data/playerSlots.js';
 
 const has = (traits, ...names) => names.some((n) => traits.has(n));
 
+const BAT_LABELS = { O: 'Opener', M: 'Middle order', F: 'Finisher' };
+
+/** Badges for the lot card: batting slots, bowling type and the Optimal flag. */
+export function slotBadges(player) {
+  const { bat, bowl } = deriveSlots(player);
+  const optimal = bat.has('O') && bat.has('M') && bat.has('F');
+  const labels = optimal ? [] : ['O', 'M', 'F'].filter((k) => bat.has(k)).map((k) => BAT_LABELS[k]);
+  if (bowl) labels.push(bowl === 'P' ? 'Pace' : 'Spin');
+  return { optimal, labels };
+}
+
 /** Returns { bat: Set<'O'|'M'|'F'>, bowl: 'P'|'S'|null } for a player. */
 export function deriveSlots(player = {}) {
   const override = SLOT_OVERRIDES[player.name];
@@ -27,11 +38,14 @@ export function deriveSlots(player = {}) {
 // Batting slots a lineup must fill; each entry lists the slot letters that fit.
 const SPRINT_SLOTS = [['O'], ['M', 'F']];
 const XI_SLOTS = [['O'], ['O'], ['M'], ['M'], ['M'], ['F']];
+// Mega squads (18-25) need cover behind the XI, and stacking one role is
+// still punished.
+const MEGA_SLOTS = [['O'], ['O'], ['O'], ['M'], ['M'], ['M'], ['M'], ['F'], ['F']];
 
 const RULES = {
   sprint5: { slots: SPRINT_SLOTS, maxOpeners: 2, minPace: 1, minSpin: 1, missing: { O: 2.0, M: 2.5, F: 2.5 }, perBowler: 2.0 },
   sprint11: { slots: XI_SLOTS, maxOpeners: 3, minPace: 3, minSpin: 2, missing: { O: 2.5, M: 2.5, F: 3.0 }, perBowler: 2.0 },
-  mega: { slots: XI_SLOTS, maxOpeners: 5, minPace: 3, minSpin: 2, missing: { O: 2.5, M: 2.5, F: 3.0 }, perBowler: 2.0 },
+  mega: { slots: MEGA_SLOTS, maxOpeners: 4, minPace: 5, minSpin: 3, missing: { O: 2.0, M: 2.0, F: 2.5 }, perBowler: 1.5 },
 };
 const EXTRA_OPENER_PENALTY = 1.5;
 const SLOT_NAMES = { O: 'opener', M: 'middle-order batter', F: 'finisher' };
