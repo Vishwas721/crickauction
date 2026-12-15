@@ -1,11 +1,13 @@
-import { generatePlayerOrder, getPlayerByOrderIndex, getNextUnsoldPlayerIndex, getSquadConstraintError } from '../src/lib/auctionRules.js';
+import { generatePlayerOrder, getPlayerByOrderIndex, getNextUnsoldPlayerIndex, getSquadConstraintError, auctionPlayerById } from '../src/lib/auctionRules.js';
+import { createLiveTournament, beginRound, tickTournament, tournamentDeadline, tournamentCommand } from '../src/lib/liveTournament.js';
+import { canPlayTournament } from '../src/lib/tournament.js';
 import { transactBid, transactTeamSale } from '../src/lib/auctionTransactions.js';
 import { calculateBotDelay } from '../src/lib/soloAuctionSession.js';
 import { evaluateBotBid } from '../src/lib/botEngine.js';
 import { simulateBotLot, simulateRemainingAuction } from '../src/lib/botSimulation.js';
 import { calculateCustomTeamState } from '../src/data/retentions.js';
 import { buildMega2025InitialTeams } from '../src/data/mega2025Players.js';
-import { getTeamsForMode, pickRandomBotName } from '../src/data/teams.js';
+import { getTeamsForMode, pickRandomBotName, findTeamById } from '../src/data/teams.js';
 import { MATCHMAKING_COUNTDOWN_MS, getNextMatchmakingHost } from '../src/lib/matchmaking.js';
 import { formatPurse } from '../src/lib/auctionDisplay.js';
 import { isModernAuctionType, normalizeRatingMode, openingTimerMs } from '../src/lib/modernPool.js';
@@ -169,7 +171,39 @@ function fastForward(r, now) {
 function addBot(r, team) {
   seat(r, 'bot_' + team, pickRandomBotName(r.players.map(p => p.name), Math.random, r.auctionType), team, true);
 }
+const onlineCheck = r => uid => !!r.players.find(p => p.id === uid)?.isOnline;
+
+// After the auction: the friends' tournament lives in the same room.
+function tournament(r, uid, a, now) {
+  requireRule(r.status === 'completed', 'Finish the auction first.');
+  if (a.type === 't:start' || a.type === 't:reset') {
+    requireRule(uid === r.hostId, 'Only the host can do that.');
+    if (a.type === 't:reset') { r.tournament = null; return 'TOURNAMENT_UPDATE'; }
+    requireRule(!r.tournament, 'The tournament has already started.');
+    requireRule(canPlayTournament(r.auctionType), 'Tournaments need squads of at least 11 (Classic 11 or Mega).');
+    requireRule(r.roomTeams.length >= 2, 'Need at least 2 teams.');
+    const humanUsers = {};
+    const teams = r.roomTeams.map(t => {
+      if (!t.userId.startsWith('bot_')) humanUsers[t.teamId] = t.userId;
+      const info = findTeamById(t.teamId) || {};
+      return {
+        teamId: t.teamId, name: info.shortName || info.name || t.teamId, color: info.color, textColor: info.textColor, logo: info.logo,
+        manager: r.players.find(p => p.id === t.userId)?.name || '',
+        squad: (t.squad || []).map(s => auctionPlayerById(typeof s === 'string' ? s : s?.id, r)).filter(Boolean),
+      };
+    });
+    r.tournament = createLiveTournament({ id: r.id, auctionType: r.auctionType, teams, humanUsers, seed: r.id + ':' + now });
+    beginRound(r.tournament, now);
+    log(r, now, 'Tournament started!');
+    return 'TOURNAMENT_UPDATE';
+  }
+  requireRule(r.tournament, 'The host has not started the tournament yet.');
+  tournamentCommand(r.tournament, uid, a, now, { isHost: uid === r.hostId, isOnline: onlineCheck(r) });
+  return 'TOURNAMENT_UPDATE';
+}
+
 export function alarmRoom(r, now) {
+  if (r.tournament && tickTournament(r.tournament, now, onlineCheck(r))) return 'TOURNAMENT_UPDATE';
   const live = r.currentAuction;
   if (r.status === 'active' && live.status !== 'paused' && now >= live.timerEndsAt) {
     return live.status === 'bidding' ? finalize(r, now) : advance(r, now);
@@ -191,8 +225,8 @@ export function alarmRoom(r, now) {
   r.botTries = (r.botTries || 0) + 1;
   if (r.botTries <= 3 && live.timerEndsAt - now > 1500) r.botAt = now + 500 + Math.floor(Math.random() * 700);
 }
-export function nextDeadline(r) {
-  return Math.min(r.botAt || Infinity, r.status === 'active' && r.currentAuction.status !== 'paused' ? r.currentAuction.timerEndsAt : Infinity);
+export function nextDeadline(r, now = Date.now()) {
+  return Math.min(r.botAt || Infinity, r.tournament ? tournamentDeadline(r.tournament, now) : Infinity, r.status === 'active' && r.currentAuction.status !== 'paused' ? r.currentAuction.timerEndsAt : Infinity);
 }
 export function presence(r, uid, online, now) {
   const p = r.players.find(p => p.id === uid);
@@ -234,6 +268,7 @@ export function command(r, uid, a, now) {
     return 'PLAYER_UPDATED';
   }
   requireRule(member, 'Join the room first.');
+  if (typeof a.type === 'string' && a.type.startsWith('t:')) return tournament(r, uid, a, now);
   if (a.type === 'leave') {
     requireRule(r.status === 'waiting' && r.hostId !== uid, 'Host must cancel the room.');
     removePlayer(r, uid);
