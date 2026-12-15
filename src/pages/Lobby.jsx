@@ -39,6 +39,8 @@ import useDocumentTitle from '../hooks/useDocumentTitle';
 import { roomRequest } from '../lib/roomSocket';
 import { isSoloBotRoom } from '../lib/botSimulation';
 import { convertLobbyToSolo } from '../lib/lobbyConversion';
+import RatingModePicker from '../components/RatingModePicker';
+import { isModernAuctionType } from '../lib/modernPool';
 
 // Small-screen detection (matches the 767px breakpoint used in index.css).
 // Framer-motion elements render without any animation when this is true.
@@ -64,7 +66,7 @@ const Lobby = () => {
   useDocumentTitle(`Lobby ${id ? `#${id}` : ''} | CrickAuction`, 'Live franchise team selection and auction hub.', true);
   const { server, ready: serverReady } = useRoomServer(id);
   const { user, loginWithGoogle, loginAsGuest, loading: authLoading } = useAuth();
-  const { joinAuction, leaveLobby, currentAuction, archivedRoomId, loading: auctionLoading, messages, kickPlayer, updatePlayerTeam, startAuction, resetMatchmakingTimer, joinRoomDb, removeBotTeam, fillEmptyTeamsWithBots } = useAuction();
+  const { joinAuction, leaveLobby, currentAuction, archivedRoomId, loading: auctionLoading, messages, kickPlayer, updatePlayerTeam, startAuction, resetMatchmakingTimer, joinRoomDb, removeBotTeam, fillEmptyTeamsWithBots, setRatingMode } = useAuction();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState('players');
@@ -669,6 +671,19 @@ const Lobby = () => {
           </div>
         )}
       </header>
+
+      {isModernAuctionType(currentAuction?.auctionType) && currentAuction?.status === 'waiting' && (
+        <div className="relative z-10 mb-3 w-full max-w-6xl">
+          <RatingModePicker
+            value={currentAuction?.settings?.ratingMode}
+            disabled={!isAdmin}
+            onChange={(mode) => {
+              if (mode === currentAuction?.settings?.ratingMode) return;
+              setRatingMode(id, mode).catch(() => setActionError('Could not change the rating version. Please try again.'));
+            }}
+          />
+        </div>
+      )}
 
       {/* Matchmaking Countdown / Unavailable Banner */}
       {isMatchmakingLobby && matchmakingSecondsLeft !== null && (

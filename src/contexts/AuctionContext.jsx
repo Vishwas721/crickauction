@@ -247,7 +247,7 @@ export const AuctionProvider = ({ children }) => {
   }, [joinLocalSoloAuction, clearConnectionAlert, reportConnectionTrouble]);
 
   const createRoom = useCallback((id, uid, details, auctionType = 'mega', isPublic = true, server, options = {}) =>
-    roomRequest(id, { type: 'create', ...details, auctionType, isPublic, isMatchmaking: options.isMatchmaking }), []);
+    roomRequest(id, { type: 'create', ...details, auctionType, isPublic, isMatchmaking: options.isMatchmaking, ratingMode: options.ratingMode }), []);
   const joinRoomDb = useCallback(async (id, uid, details) => (await roomRequest(id, { type: 'join', ...details })).server, []);
   const send = useCallback((id, action) => {
     if (socket.current?.id !== id) return Promise.reject(new Error('Reconnecting to the auction.'));
@@ -272,6 +272,7 @@ export const AuctionProvider = ({ children }) => {
   const removeBotTeam = (id, target) => send(id, { type: 'removeBot', target });
   const fillEmptyTeamsWithBots = id => send(id, { type: 'fill' });
   const resetMatchmakingTimer = id => send(id, { type: 'reset' });
+  const setRatingMode = (id, mode) => send(id, { type: 'ratingMode', mode });
   const pauseAuction = id => local(id) ? updateLocalSoloState({ type: 'PAUSE_AUCTION', now: Date.now() }) : send(id, { type: 'pause' });
   const resumeAuction = id => local(id) ? updateLocalSoloState({ type: 'RESUME_AUCTION', now: Date.now() }) : send(id, { type: 'resume' });
   const updateRoomSettings = (id, settings) => local(id) ? updateLocalSoloState({ type: 'UPDATE_SETTINGS', settings }) : send(id, { type: 'settings', bidTimer: settings.bidTimer });
@@ -298,6 +299,7 @@ export const AuctionProvider = ({ children }) => {
     updateRoomSettings,
     startAuction,
     resetMatchmakingTimer,
+    setRatingMode,
     endPlayerAuction,
     pauseAuction,
     resumeAuction,

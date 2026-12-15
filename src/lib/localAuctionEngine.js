@@ -1,4 +1,5 @@
 import { IPL_PLAYERS } from '../data/players.js';
+import { isModernAuctionType, normalizeRatingMode } from './modernPool.js';
 import { TEAMS, pickRandomBotName, getTeamBotName, getTeamsForMode, findTeamById } from '../data/teams.js';
 import { calculateCustomTeamState } from '../data/retentions.js';
 import { buildMega2025InitialTeams } from '../data/mega2025Players.js';
@@ -204,7 +205,7 @@ export function localAuctionReducer(state, action) {
         server: 'local',
         squadLimit,
         overseasLimit,
-        settings: { bidTimer, budget, ...(isMini && { miniRoster: '2027-12-03' }), ...(isLegends && { legendsRoster: 'v2' }) },
+        settings: { bidTimer, budget, ...(isMini && { miniRoster: '2027-12-03' }), ...(isLegends && { legendsRoster: 'v2' }), ...(isModernAuctionType(auctionType) && { ratingMode: normalizeRatingMode(initialSettings?.ratingMode) }) },
         players,
         roomTeams,
         teams: roomTeams,

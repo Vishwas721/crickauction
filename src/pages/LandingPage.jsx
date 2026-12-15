@@ -69,6 +69,8 @@ import CommunityBanner from "../components/community/CommunityBanner";
 import PanelSurface from "../components/PanelSurface";
 import { AuctionMobileBannerAd } from "../components/AdSlot";
 import useDocumentTitle from "../hooks/useDocumentTitle";
+import RatingModePicker from "../components/RatingModePicker";
+import { isModernAuctionType } from "../lib/modernPool";
 import {
   computeTeamSpent,
   countOverseas,
@@ -410,6 +412,7 @@ const LandingPage = () => {
   }, [activeTab, loadPublicRooms]);
   const visiblePublicRooms = (publicRooms || []).filter(room => !publicRoomMode || room.type === publicRoomMode);
   const [auctionType, setAuctionType] = useState("mini");
+  const [ratingMode, setRatingMode] = useState("current");
   const activeLeague = useMemo(
     () => AUCTION_MODE_CONFIG.find((m) => m.id === auctionType)?.league || "ipl",
     [auctionType],
@@ -669,7 +672,7 @@ const LandingPage = () => {
         humanUser: { uid: user.uid, displayName, team: selectedTeam },
         auctionType,
         preAuctionTeams: auctionType === "mini" ? preAuctionTeams : null,
-        settings: { bidTimer: 10 },
+        settings: { bidTimer: 10, ...(isModernAuctionType(auctionType) && { ratingMode }) },
         bidTimer: 10,
       });
 
@@ -717,6 +720,7 @@ const LandingPage = () => {
               auctionType,
               isPublicRoom,
               selectedServer,
+              { ratingMode },
             );
             newRoomId = candidate;
             break;
@@ -1274,6 +1278,10 @@ const LandingPage = () => {
                       <div className="w-3.5 h-3.5 rounded-full bg-slate-900 shadow-md" />
                     </button>
                   </div>
+
+                  {isModernAuctionType(auctionType) && (
+                    <RatingModePicker value={ratingMode} onChange={setRatingMode} />
+                  )}
 
                   {/* Public Lobby or Local Offline Mode */}
                   {!playSolo ? (
