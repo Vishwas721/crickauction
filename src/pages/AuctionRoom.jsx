@@ -2036,6 +2036,22 @@ const AuctionRoom = () => {
                                                    </span>
                                                 ) : displayAuctionState?.status === 'paused' ? 'PAUSED' : displayAuctionState?.highBidderId === user?.uid ? "LEADING BIDDER" : `PLACE BID: ${formatPurse(nextBidAmount, roomMode)}`}
                                              </button>
+                                             {!spectateMode && roomMode !== 'hundred' && [1, 2].map((jump) => {
+                                                const from = toFiniteNumber(displayAuctionState?.currentBid, 0) || toFiniteNumber(currentPlayer?.basePrice, 0);
+                                                const target = Math.round((from + jump) * 100) / 100;
+                                                const blocked = !team || displayAuctionState?.status !== 'bidding' || displayAuctionState?.highBidderId === user?.uid || (team?.budgetRemaining || 0) < target;
+                                                return (
+                                                   <button
+                                                      key={jump}
+                                                      onClick={() => handleBid(target)}
+                                                      disabled={blocked}
+                                                      title={`Jump bid to ${formatPurse(target, roomMode)}`}
+                                                      className="w-11 h-10 sm:w-14 sm:h-12 md:w-12 md:h-11 lg:w-14 lg:h-12 shrink-0 rounded-xl md:rounded-2xl border border-emerald-400/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 font-black text-[10px] sm:text-xs flex flex-col items-center justify-center leading-tight transition-all active:scale-[0.97] disabled:opacity-40 disabled:grayscale cursor-pointer disabled:cursor-not-allowed"
+                                                   >
+                                                      <span>+{jump} Cr</span>
+                                                   </button>
+                                                );
+                                             })}
                                              <button onClick={() => setShowPlayersOverlay(true)} className="w-10 h-10 sm:w-12 sm:h-12 md:w-11 md:h-11 lg:w-12 lg:h-12 bg-white/5 border border-white/10 rounded-xl md:rounded-2xl flex items-center justify-center text-gray-400 hover:bg-white/10 hover:text-white transition-all shrink-0"><List size={18} /></button>
                                           </div>
                                        </div>

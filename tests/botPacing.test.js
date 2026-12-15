@@ -39,3 +39,13 @@ test('bots price stars and good youngsters by rating, not base price', () => {
   assert.ok(value('Vaibhav Sooryavanshi') >= 18);
   assert.ok(value('Jitesh Sharma') >= 4);
 });
+
+test('jump bids (+1 / +2 Cr) are accepted in solo auctions', async () => {
+  const { localAuctionReducer } = await import('../src/lib/localAuctionEngine.js');
+  const { auctionPlayerById } = await import('../src/lib/auctionRules.js');
+  let state = localAuctionReducer(null, { type: 'INIT_AUCTION', roomId: 'JUMP', humanUser: { uid: 'h', displayName: 'Me', team: 'MI' }, auctionType: 'sprint11', seed: 3, now: 1000 });
+  const player = auctionPlayerById(state.currentAuction.playerId, state);
+  state = localAuctionReducer(state, { type: 'PLACE_BID', bidderId: 'h', targetBid: player.basePrice + 1, expectedPlayerId: player.id, now: 1500 });
+  assert.equal(state.currentAuction.currentBid, player.basePrice + 1);
+  assert.equal(state.currentAuction.highBidderId, 'h');
+});
