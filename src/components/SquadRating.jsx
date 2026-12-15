@@ -645,12 +645,28 @@ const SquadRating = ({ roomTeams = [], currentAuction, auctionId: propAuctionId,
                       </span>
                     )}
 
+                    {ratingMode === 'normal' && !team.isDisqualified && team.rawAvgRating > 0 && (
+                      <span className="font-pixel text-[7px] sm:text-[9px] uppercase tracking-wider leading-none text-slate-500 shrink-0">
+                        Avg {team.rawAvgRating}
+                      </span>
+                    )}
+
                     {ratingMode === 'ai' && team.aiGrade && (
                       <span className="font-pixel text-[7px] sm:text-[8px] uppercase tracking-wider bg-white/5 text-slate-300 border border-white/10 px-2 py-0.5 rounded shrink-0">
                         Grade {team.aiGrade}
                       </span>
                     )}
                   </div>
+
+                  {ratingMode === 'normal' && !team.isDisqualified && team.balanceNotes?.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {team.balanceNotes.map((note) => (
+                        <span key={note.label} className="font-mono text-[9px] sm:text-[10px] text-red-300 bg-red-500/10 border border-red-500/20 px-1.5 py-0.5 rounded">
+                          {note.label} {note.delta.toFixed(2)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
                   {ratingMode === 'ai' && team.aiVerdict && (
                     <p className="font-sans text-[11px] sm:text-xs text-slate-300 font-normal mt-1 leading-relaxed">
