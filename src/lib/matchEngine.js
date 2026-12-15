@@ -51,16 +51,23 @@ export function prepPlayer(p) {
   const isKeeper = p.role === 'Wicket-Keeper';
   let bat = R;
   let bowl = 0;
+  let partTimeAR = false;
   if (p.role === 'Bowler') {
     bowl = R;
     bat = Math.max(55, R - 24);
   } else if (p.role === 'All-Rounder') {
-    const m = Math.max(1, Number(s.matches) || 1);
-    const batLean = (Number(s.runs) || 0) / m / 22;
-    const bowlLean = (Number(s.wickets) || 0) / m / 0.9;
-    if (batLean > bowlLean * 1.4) { bat = R; bowl = R - 7; }
-    else if (bowlLean > batLean * 1.4) { bowl = R; bat = R - 9; }
-    else { bat = R - 3; bowl = R - 3; }
+    const m = Number(s.matches) || 0;
+    if (m >= 8) {
+      // Real numbers decide which half of an all-rounder is genuine: Dube
+      // (6 wickets in 92 games, econ 10.8) is a part-timer, Narine a frontline spinner.
+      const rpm = (Number(s.runs) || 0) / m;
+      const wpm = (Number(s.wickets) || 0) / m;
+      const econ = Number(s.econ) || 9;
+      const sr = Number(s.sr) || 135;
+      bat = clamp(R - 3 + clamp((rpm - 22) * 0.5, -14, 3) + clamp((sr - 140) / 6, -4, 3), R - 18, R + 1);
+      bowl = clamp(R - 3 + clamp((wpm - 0.8) * 14, -16, 3) + clamp((8.3 - econ) * 2, -5, 3), R - 22, R + 1);
+      partTimeAR = wpm < 0.25;
+    } else { bat = R - 3; bowl = R - 3; }
   } else if (slots.bowl && !isKeeper) {
     bowl = R - 14; // batter who bowls a bit
   }
@@ -78,10 +85,12 @@ export function prepPlayer(p) {
     // Pure batters can still roll the arm over, badly.
     bowl: Math.round((bowl || (isKeeper ? 0 : 56)) * 10) / 10,
     bowlType: isKeeper && !bowl ? null : bowlType,
-    partTime: !bowl,
+    partTime: !bowl || partTimeAR,
     slots: [...slots.bat],
     agg: sr ? clamp((sr - 138) / 28, -1, 1) : (p.role === 'Bowler' ? -0.4 : 0),
     ctl: econ && bowl ? clamp((8.4 - econ) / 1.3, -1, 1) : 0,
+    paceHitter: traits.has('pace hitter'),
+    spinBasher: traits.has('spin basher'),
     pp: traits.has('powerplay bowler'),
     death: traits.has('death specialist'),
     middle: traits.has('middle-overs enforcer'),
@@ -325,7 +334,9 @@ function simulateBall(m, inn, intent) {
   if (rand(m) < 0.03 + (bowler.partTime ? 0.02 : 0) - bowler.ctl * 0.008) return { kind: 'wide', runs: 1 };
 
   const settle = stats.balls < 5 ? -4 : stats.balls > 18 ? 2 : 0;
-  const B = batter.bat + settle + battingFit(batter, phase, position);
+  // Matchups: specialist hitters of pace or spin.
+  const matchup = (batter.paceHitter && bowler.bowlType === 'P' ? 3 : 0) + (batter.spinBasher && bowler.bowlType === 'S' ? 3 : 0);
+  const B = batter.bat + settle + battingFit(batter, phase, position) + matchup;
   const W = bowler.bowl + (bowlerFit(bowler, phase) - bowler.bowl) * 0.6;
   // Skill gap, damped so mismatches (part-timers, tail-enders) stay plausible.
   const d = 2.4 * Math.tanh((B - W) / 8 / 2.4);
