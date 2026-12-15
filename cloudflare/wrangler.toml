@@ -11,7 +11,7 @@ persist = true
 [[d1_databases]]
 binding = "DB"
 database_name = "crickauction-db"
-database_id = "4ca10b3a-3ca8-46dd-937d-bc9a13b39ac1"
+database_id = "7aa9b0fc-48a1-41c6-bb76-d580f3947627"
 
 # Daily Auction Stats refresh (23:30 UTC = 05:00 IST)
 [triggers]
