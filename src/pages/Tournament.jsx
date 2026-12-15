@@ -12,7 +12,7 @@ import {
 import {
   deleteTournament, finishLiveMatch, fixtureById, humanStatus, involvesHuman, leaders, lineupProblems, lineupWarnings,
   loadTournament, matchScorecard, nextFixture, saveTournament, setLineup, simulateHumanMatch, simulateUntilHumanMatch,
-  stageLabel, standings, startLiveMatch, teamXI, XI_OVERSEAS_LIMIT,
+  stageLabel, standings, startLiveMatch, teamXI, XI_OVERSEAS_LIMIT, playoffFormat,
 } from '../lib/tournament';
 
 const clone = (x) => structuredClone(x);
@@ -446,7 +446,7 @@ function TableTab({ t }) {
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.teamId} className={`border-t border-white/5 ${r.teamId === t.humanTeamId ? 'bg-emerald-500/10' : ''}`}>
-                <td className={`py-2 font-bold ${i < 4 ? 'text-emerald-300' : 'text-slate-500'}`}>{i + 1}</td>
+                <td className={`py-2 font-bold ${i < (playoffFormat(t) === 'ipl' ? 4 : 2) ? 'text-emerald-300' : 'text-slate-500'}`}>{i + 1}</td>
                 <td><span className="flex items-center gap-2"><TeamBadge team={t.teams[r.teamId]} />{r.teamId === t.humanTeamId && <span className="text-[10px] text-emerald-300 font-bold">YOU</span>}</span></td>
                 <td className="text-center">{r.played}</td><td className="text-center">{r.won}</td><td className="text-center">{r.lost}</td>
                 <td className="text-center tabular-nums text-xs">{fmtNrr(r.nrr)}</td>
@@ -457,7 +457,7 @@ function TableTab({ t }) {
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-[11px] text-slate-500">Top 4 reach the playoffs: Qualifier 1 (1v2), Eliminator (3v4), Qualifier 2, Final.</p>
+      <p className="mt-3 text-[11px] text-slate-500">{playoffFormat(t) === 'ipl' ? 'Top 4 reach the playoffs: Qualifier 1 (1v2), Eliminator (3v4), Qualifier 2, Final.' : 'Home and away league. The top 2 meet in the Final.'}</p>
     </Panel>
   );
 }

@@ -110,7 +110,10 @@ export function createTournament({ auctionId, auctionType, teams, humanTeamId, s
       battingOrder,
     };
   }
-  roundRobin(t.order).forEach((pairs, round) => {
+  // Small groups play home and away so the league isn't over in 2-3 games.
+  const rounds = roundRobin(t.order);
+  if (t.order.length <= 5) rounds.push(...rounds.map((pairs) => pairs.map(([a, b]) => [b, a])));
+  rounds.forEach((pairs, round) => {
     pairs.forEach(([homeId, awayId]) => {
       t.fixtures.push({ id: `L${t.fixtures.length + 1}`, stage: 'league', round: round + 1, homeId, awayId, result: null });
     });
@@ -305,17 +308,26 @@ export function standings(t) {
 const PLAYOFF_LABELS = { Q1: 'Qualifier 1', EL: 'Eliminator', Q2: 'Qualifier 2', F: 'Final' };
 export const stageLabel = (f) => (f.stage === 'league' ? `Match ${f.id.slice(1)}` : PLAYOFF_LABELS[f.id]);
 
+// 6+ teams: IPL top-4 playoffs. 2-5 teams: the top two meet in a final.
+export const playoffFormat = (t) => (t.order.length >= 6 ? 'ipl' : 'final');
+const PLAYOFF_ROUND = { Q1: 1, EL: 1, Q2: 2, F: 3 };
+
 function addPlayoff(t, id, homeId, awayId) {
-  if (!fixtureById(t, id)) t.fixtures.push({ id, stage: 'playoff', round: null, homeId, awayId, result: null });
+  if (fixtureById(t, id)) return;
+  const leagueRounds = Math.max(...t.fixtures.filter((f) => f.stage === 'league').map((f) => f.round));
+  const round = leagueRounds + (playoffFormat(t) === 'final' ? 1 : PLAYOFF_ROUND[id]);
+  t.fixtures.push({ id, stage: 'playoff', round, homeId, awayId, result: null });
 }
 
 function advanceStage(t) {
   const league = t.fixtures.filter((f) => f.stage === 'league');
   if (league.some((f) => !f.result)) return;
-  if (t.order.length < 4) {
-    // Tiny tournaments: top two meet in the final.
-    const [a, b] = standings(t);
-    if (b) addPlayoff(t, 'F', a.teamId, b.teamId);
+  if (playoffFormat(t) === 'final') {
+    if (t.stage === 'league') {
+      t.table = standings(t);
+      const [a, b] = t.table;
+      if (b) addPlayoff(t, 'F', a.teamId, b.teamId);
+    }
   } else {
     if (t.stage === 'league') {
       const [a, b, c, d] = standings(t);
@@ -342,7 +354,7 @@ export function humanStatus(t) {
   const playoffs = t.fixtures.filter((f) => f.stage === 'playoff');
   if (playoffs.some((f) => !f.result && (f.homeId === h || f.awayId === h))) return 'alive';
   const table = t.table || standings(t);
-  const top = table.slice(0, 4).map((r) => r.teamId);
+  const top = table.slice(0, playoffFormat(t) === 'final' ? 2 : 4).map((r) => r.teamId);
   if (!top.includes(h)) return 'eliminated';
   const lostEl = fixtureById(t, 'EL')?.result?.loserId === h;
   const lostQ2 = fixtureById(t, 'Q2')?.result?.loserId === h;

@@ -86,3 +86,20 @@ test('tournament: lineup rules', () => {
   }
   assert.deepEqual(T.lineupProblems(team, team.xiIds), []);
 });
+
+test('tournament: format scales with the number of teams', () => {
+  const all = auctionTeams();
+  for (const n of [2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+    const teams = all.slice(0, n);
+    const t = T.createTournament({ auctionId: `N${n}`, auctionType: 'sprint11', teams, humanTeamId: teams[0].teamId, seed: n });
+    const games = {};
+    t.fixtures.forEach((f) => { games[f.homeId] = (games[f.homeId] || 0) + 1; games[f.awayId] = (games[f.awayId] || 0) + 1; });
+    const perTeam = n <= 5 ? 2 * (n - 1) : n - 1;
+    assert.ok(Object.values(games).every((g) => g === perTeam), `n=${n}`);
+    T.simulateUntilHumanMatch(t, { includeHuman: true });
+    assert.equal(t.stage, 'done', `n=${n}`);
+    const playoffs = t.fixtures.filter((f) => f.stage === 'playoff').map((f) => f.id);
+    assert.deepEqual(playoffs, n >= 6 ? ['Q1', 'EL', 'Q2', 'F'] : ['F'], `n=${n}`);
+    assert.ok(t.champion);
+  }
+});
