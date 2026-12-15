@@ -329,8 +329,11 @@ export const computeSquadDepartmentBalance = (playersWithInfo = [], isDisqualifi
   }
 
   const rawAvgRating = corePlayers.length > 0
-    ? Number((corePlayers.reduce((sum, p) => sum + p.rating, 0) / corePlayers.length).toFixed(1))
+    ? Number((corePlayers.reduce((sum, p) => sum + p.rating, 0) / corePlayers.length).toFixed(2))
     : 70;
+  // v2 ratings (modern pool) use a narrower 70-99 band; shrink the balance
+  // adjustments by the same ratio so they keep their old weight vs quality.
+  const adjustmentScale = playersWithInfo.some((p) => p?.ratingScale === 'v2') ? 0.67 : 1;
   const benchCount = Math.max(0, ratedPlayers.length - coreSize);
   const benchBonus = Number(Math.min(1.2, benchCount * 0.12).toFixed(2));
 
@@ -410,7 +413,7 @@ export const computeSquadDepartmentBalance = (playersWithInfo = [], isDisqualifi
   // 5. Batting vs Bowling department parity
   const batUnitAvg = calcAvg([...bats, ...wks]) ?? rawAvgRating;
   const bowlUnitAvg = bowlAvg ?? (arAvg ? arAvg * 0.9 : 60);
-  const parityGap = Math.abs(batUnitAvg - bowlUnitAvg);
+  const parityGap = Math.abs(batUnitAvg - bowlUnitAvg) / adjustmentScale;
   if (parityGap > 8) {
     balanceAdjustment -= Number(((parityGap - 8) * 0.35).toFixed(1));
   }
@@ -442,14 +445,15 @@ export const computeSquadDepartmentBalance = (playersWithInfo = [], isDisqualifi
     }
   }
 
-  const calculatedScore = Number((rawAvgRating + balanceAdjustment).toFixed(1));
+  balanceAdjustment *= adjustmentScale;
+  const calculatedScore = Number((rawAvgRating + balanceAdjustment).toFixed(2));
   const balancedRating = Math.min(99, Math.max(45, calculatedScore));
 
   return {
     rawAvgRating,
     balancedRating,
     balanceScore: balancedRating,
-    balanceAdjustment: Number(balanceAdjustment.toFixed(1)),
+    balanceAdjustment: Number(balanceAdjustment.toFixed(2)),
     balanceVerdict: balanceAdjustment >= 0 ? 'Well-Balanced' : 'Imbalanced',
     batAvg,
     bowlAvg,

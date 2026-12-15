@@ -324,7 +324,7 @@ const AuctionRoom = () => {
             }
          });
 
-         const avgRating = ratedPlayersCount > 0 ? (totalRating / ratedPlayersCount).toFixed(1) : null;
+         const avgRating = ratedPlayersCount > 0 ? (totalRating / ratedPlayersCount).toFixed(2) : null;
 
          ratingMap[team.id] = {
             totalRating,
