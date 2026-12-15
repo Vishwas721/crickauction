@@ -4,6 +4,7 @@ import { getMiniAuctionPoolIndices, miniPlayerPool, officialMiniProfiles } from 
 import { vintagePlayerPool } from '../data/vintagePlayers.js';
 import { buildMega2025InitialTeams, MEGA2025_TEAM_CONFIG, mega2025PlayerPool } from '../data/mega2025Players.js';
 import { legendPlayerPool } from '../data/legendPlayers.js';
+import { generateModernOrder, getModernPool, isModernAuctionType, modernPlayerById, modernSetIndex, modernSetNames } from './modernPool.js';
 import { countOverseas, isOverseasPlayer, r2, r4, toFiniteNumber } from './auctionDisplay.js';
 
 const mega2025ExclusiveRetentions = buildMega2025InitialTeams(Object.keys(MEGA2025_TEAM_CONFIG).map(id => ({ id })))
@@ -15,6 +16,7 @@ const legendById = new Map(legendPlayerPool.map(p => [p.id, p]));
 export function auctionPlayerById(id, auction) {
   if (auction?.settings?.miniRoster === '2027-12-03' && officialMiniById.has(id)) return officialMiniById.get(id);
   if (auction?.auctionType === 'legends' && legendById.has(id)) return legendById.get(id);
+  if (auction && isModernAuctionType(auction.auctionType)) return modernPlayerById(id, auction.settings) || findPlayerById(id);
   return findPlayerById(id);
 }
 
@@ -24,6 +26,7 @@ export const getPlayerPoolForMode = (auctionType, settings) =>
     : auctionType === 'vintage' ? vintagePlayerPool
     : auctionType === 'mega2025' ? mega2025PlayerPool
     : auctionType === 'legends' ? (settings && !settings.legendsRoster ? IPL_PLAYERS : legendPlayerPool)
+    : isModernAuctionType(auctionType) ? getModernPool(settings)
     : IPL_PLAYERS;
 
 export const getPlayerByOrderIndex = (idx, auctionType, settings) =>
@@ -46,18 +49,7 @@ export const shuffleArray = (array) => {
   return a;
 };
 
-const modernBands = [[75, 80], [70, 74], [65, 69], [60, 64], [56, 59]];
-const modernRoles = ['Batters & wicket-keepers', 'Bowlers', 'All-rounders'];
-export const modernSetNames = ['Marquee', ...[...modernBands, [0, 55]].flatMap((_, idx) =>
-  modernRoles.map(role => `Set ${idx + 1} · ${role}`))];
-
-export function modernSetIndex(player) {
-  if (player.rating >= 81) return 0;
-  const band = modernBands.findIndex(([min]) => player.rating >= min);
-  const bandIdx = band < 0 ? modernBands.length : band;
-  const role = player.role === 'Bowler' ? 1 : player.role === 'All-Rounder' ? 2 : 0;
-  return 1 + bandIdx * modernRoles.length + role;
-}
+export { modernSetIndex, modernSetNames };
 
 const ratingBand = (rating) => Math.floor(Math.min(Number(rating) || 0, 70) / 5);
 
@@ -94,11 +86,7 @@ export function generatePlayerOrder(auctionType = 'mega', options = {}) {
     return shuffleArray(indices).sort((a, b) => (legendPlayerPool[a].legendSetNumber ?? Infinity) - (legendPlayerPool[b].legendSetNumber ?? Infinity));
   }
 
-  const sets = modernSetNames.map(() => []);
-  IPL_PLAYERS.forEach((player, index) => {
-    if (player.set !== 'Legends') sets[modernSetIndex(player)].push(index);
-  });
-  return sets.flatMap(shuffleArray);
+  return generateModernOrder(shuffleArray);
 }
 
 /**

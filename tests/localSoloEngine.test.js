@@ -14,7 +14,9 @@ import {
   STORAGE_INDEX_KEY,
 } from '../src/lib/localAuctionEngine.js';
 import { IPL_PLAYERS } from '../src/data/players.js';
-import { auctionPlayerById, getNextBidAmount } from '../src/lib/auctionRules.js';
+import { auctionPlayerById, getNextBidAmount, getPlayerPoolForMode, modernSetIndex } from '../src/lib/auctionRules.js';
+import { MARQUEE_PLAYERS } from '../src/lib/modernPool.js';
+import { MODERN_RATINGS } from '../src/data/modernRatings.js';
 
 test('Solo managers can bid their full purse in every auction mode', () => {
   for (const auctionType of ['mega', 'mega2025', 'vintage', 'mini', 'sprint11', 'sprint5', 'legends', 'hundred']) {
@@ -331,7 +333,7 @@ test('INIT_AUCTION: first bid is exactly the base price (lot opens at 0)', () =>
 });
 
 for (const auctionType of ['mega', 'sprint5', 'sprint11']) {
-test(`INIT_AUCTION: ${auctionType} opens with 81+ then role groups in descending rating bands`, () => {
+test(`INIT_AUCTION: ${auctionType} opens with the 7 marquee icons, then stars spread across role sets`, () => {
   const state = localAuctionReducer(null, {
     type: 'INIT_AUCTION',
     roomId: 'SOLO-SETS',
@@ -340,24 +342,39 @@ test(`INIT_AUCTION: ${auctionType} opens with 81+ then role groups in descending
     seed: 9,
   });
 
-  const pool = IPL_PLAYERS.filter(p => p.set !== 'Legends');
   const draw = state.playerOrder.map(i => IPL_PLAYERS[i]);
-  let offset = 0;
-  function checkGroup(players) {
-    assert.deepEqual(new Set(draw.slice(offset, offset + players.length)), new Set(players));
-    offset += players.length;
+  assert.equal(draw.length, IPL_PLAYERS.filter(p => p.set !== 'Legends').length);
+  assert.deepEqual(new Set(draw.slice(0, 7).map(p => p.name)), new Set(MARQUEE_PLAYERS));
+
+  // Set indices never go backwards through the draw.
+  const sets = draw.map(p => modernSetIndex(p));
+  sets.forEach((set, i) => assert.ok(i === 0 || set >= sets[i - 1], `set order broke at ${draw[i].name}`));
+
+  // Non-marquee stars land in the first four rounds (sets 1-12), and every one
+  // of those rounds offers at least two of them.
+  const stars = draw.filter(p => !MARQUEE_PLAYERS.includes(p.name) && MODERN_RATINGS[p.name][1] >= 86);
+  assert.ok(stars.length >= 20);
+  for (const p of stars) assert.ok(modernSetIndex(p) <= 12, `${p.name} is buried in set ${modernSetIndex(p)}`);
+  for (let round = 0; round < 4; round += 1) {
+    const inRound = stars.filter(p => Math.floor((modernSetIndex(p) - 1) / 3) === round);
+    assert.ok(inRound.length >= 2, `round ${round + 1} has only ${inRound.length} stars`);
   }
-  checkGroup(pool.filter(p => p.rating >= 81));
-  for (const [min, max] of [[75, 80], [70, 74], [65, 69]]) {
-    const band = pool.filter(p => p.rating >= min && p.rating <= max);
-    for (const roles of [['Batter', 'Batsman', 'Wicket-Keeper'], ['Bowler'], ['All-Rounder']]) {
-      checkGroup(band.filter(p => roles.includes(p.role)));
-    }
-  }
-  checkGroup(pool.filter(p => p.rating < 65));
-  assert.equal(offset, draw.length);
 });
 }
+
+test('rating mode picks prime, career or current ratings on the 70-99 scale', () => {
+  const kohli = IPL_PLAYERS.find(p => p.name === 'Virat Kohli');
+  for (const [mode, idx] of [['prime', 0], ['career', 1], ['current', 2]]) {
+    const player = auctionPlayerById(kohli.id, { auctionType: 'sprint5', settings: { ratingMode: mode } });
+    assert.equal(player.rating, MODERN_RATINGS['Virat Kohli'][idx]);
+  }
+  assert.equal(auctionPlayerById(kohli.id, { auctionType: 'mega', settings: {} }).rating, MODERN_RATINGS['Virat Kohli'][2]);
+  // Other modes keep their original ratings.
+  assert.equal(auctionPlayerById(kohli.id, { auctionType: 'mini', settings: {} }).rating, kohli.rating);
+  for (const p of getPlayerPoolForMode('mega', { ratingMode: 'career' }).filter(p => p.set !== 'Legends')) {
+    assert.ok(p.rating >= 70 && p.rating <= 99, `${p.name} rated ${p.rating}`);
+  }
+});
 
 // ─── Test 5: Persistence with Schema Versioning & Safe Recovery ───
 test('saveLocalSoloRoom & loadLocalSoloRoom: version check, corrupt recovery, and round-trip', () => {

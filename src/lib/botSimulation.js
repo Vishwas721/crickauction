@@ -142,7 +142,7 @@ export function simulateRemainingAuction({
   const mode = auctionType ?? (initialBudget <= 10 ? 'hundred' : 'mega');
   // 1. Resolve current live lot if active
   if (currentLive && currentLive.status === 'bidding' && currentLive.playerId) {
-    const indexed = getPlayerByOrderIndex(playerOrder[currentPlayerIndex], mode);
+    const indexed = getPlayerByOrderIndex(playerOrder[currentPlayerIndex], mode, settings);
     const livePlayer = indexed?.id === currentLive.playerId ? indexed : ALL_PLAYERS.find((p) => p.id === currentLive.playerId);
     if (livePlayer && !alreadyOwnedIds.has(livePlayer.id)) {
       // If human is leading bidder, award to human!
@@ -199,7 +199,7 @@ export function simulateRemainingAuction({
   const remainingIndices = playerOrder.slice(currentPlayerIndex + 1);
 
   for (const pIdx of remainingIndices) {
-    const player = getPlayerByOrderIndex(pIdx, mode);
+    const player = getPlayerByOrderIndex(pIdx, mode, settings);
     if (!player || alreadyOwnedIds.has(player.id)) continue;
 
     const botTeams = simulatedTeams.filter((t) => t.userId !== humanUserId);
