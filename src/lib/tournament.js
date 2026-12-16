@@ -76,7 +76,7 @@ function roundRobin(ids) {
   return rounds;
 }
 
-export function createTournament({ auctionId, auctionType, teams, humanTeamId, humanTeamIds = null, seed = Date.now() }) {
+export function createTournament({ auctionId, auctionType, teams, humanTeamId, humanTeamIds = null, seed = Date.now(), format = 'full' }) {
   const t = {
     version: TOURNAMENT_VERSION,
     id: auctionId,
@@ -110,15 +110,43 @@ export function createTournament({ auctionId, auctionType, teams, humanTeamId, h
       battingOrder,
     };
   }
-  // Small groups play home and away so the league isn't over in 2-3 games.
-  const rounds = roundRobin(t.order);
-  if (t.order.length <= 5) rounds.push(...rounds.map((pairs) => pairs.map(([a, b]) => [b, a])));
-  rounds.forEach((pairs, round) => {
-    pairs.forEach(([homeId, awayId]) => {
-      t.fixtures.push({ id: `L${t.fixtures.length + 1}`, stage: 'league', round: round + 1, homeId, awayId, result: null });
-    });
+  t.format = format === 'quick' ? 'quick' : 'full';
+  leagueFixtures(t.order, t.format).forEach(([homeId, awayId, round]) => {
+    t.fixtures.push({ id: `L${t.fixtures.length + 1}`, stage: 'league', round, homeId, awayId, result: null });
   });
   return t;
+}
+
+// League games per team. Full (IPL-style): home and away, capped at 14 games
+// like the real IPL; with 9-10 teams each side meets its nearest rivals only
+// once (10 teams: 5 opponents twice + 4 once = 14). Quick: everyone once
+// (home and away for 5 or fewer teams, so the league isn't over in 2-3 games).
+export function leagueGamesPerTeam(n, format = 'full') {
+  if (format === 'quick') return n <= 5 ? 2 * (n - 1) : n - 1;
+  return Math.min(2 * (n - 1), 14);
+}
+
+function leagueFixtures(order, format) {
+  const n = order.length;
+  const first = roundRobin(order).flat();
+  let pairs = first;
+  if (leagueGamesPerTeam(n, format) > n - 1) {
+    const once = 2 * (n - 1) - leagueGamesPerTeam(n, format); // opponents met only once
+    const dist = (a, b) => { const d = Math.abs(order.indexOf(a) - order.indexOf(b)); return Math.min(d, n - d); };
+    pairs = [...first, ...first.filter(([a, b]) => dist(a, b) > once / 2).map(([a, b]) => [b, a])];
+  }
+  // Pack into rounds: nobody plays twice in a round, a return game always
+  // comes after the first meeting.
+  const busy = [];
+  const firstMeeting = new Map();
+  return pairs.map(([a, b]) => {
+    const key = [a, b].sort().join('|');
+    let round = (firstMeeting.get(key) || 0) + 1;
+    while (busy[round]?.has(a) || busy[round]?.has(b)) round += 1;
+    (busy[round] ||= new Set()).add(a).add(b);
+    if (!firstMeeting.has(key)) firstMeeting.set(key, round);
+    return [a, b, round];
+  }).sort((x, y) => x[2] - y[2]);
 }
 
 // ── Lineups ───────────────────────────────────────────────────────────────────
@@ -183,10 +211,18 @@ export function startLiveMatch(t) {
 
 export function finishLiveMatch(t) {
   if (!t.live || t.live.status !== 'done') return false;
-  recordResult(t, fixtureById(t, t.liveFixtureId), t.live);
+  const f = fixtureById(t, t.liveFixtureId);
+  recordResult(t, f, t.live);
   t.live = null;
   t.liveFixtureId = null;
+  finishRound(t, f.round);
   return true;
+}
+
+// Solo: once your game is done, the rest of its round is played too, so the
+// table always shows everyone on the same number of games.
+function finishRound(t, round) {
+  for (const f of t.fixtures) if (!f.result && f.round === round && !involvesHuman(t, f)) simulateFixture(t, f);
 }
 
 export function simulateFixture(t, f) {
@@ -214,7 +250,9 @@ export function simulateHumanMatch(t) {
   if (!f || !involvesHuman(t, f)) return null;
   t.live = null;
   t.liveFixtureId = null;
-  return simulateFixture(t, f);
+  const m = simulateFixture(t, f);
+  finishRound(t, f.round);
+  return m;
 }
 
 // ── Results & stats ───────────────────────────────────────────────────────────

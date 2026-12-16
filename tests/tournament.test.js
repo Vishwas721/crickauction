@@ -42,16 +42,16 @@ test('tournament: full league + playoffs produce a champion and stats', () => {
   const t = T.createTournament({ auctionId: 'TT', auctionType: 'sprint11', teams: auctionTeams(), humanTeamId: 'MI', seed: 1 });
   // Human squad was empty in this auction: it is filled with replacements.
   assert.equal(T.teamXI(t.teams.MI).length, 11);
-  assert.equal(t.fixtures.length, 45);
+  assert.equal(t.fixtures.length, 70); // IPL-style: 14 games each
   const perTeam = {};
   t.fixtures.forEach((f) => { perTeam[f.homeId] = (perTeam[f.homeId] || 0) + 1; perTeam[f.awayId] = (perTeam[f.awayId] || 0) + 1; });
-  assert.ok(Object.values(perTeam).every((n) => n === 9));
+  assert.ok(Object.values(perTeam).every((n) => n === 14));
   T.simulateUntilHumanMatch(t, { includeHuman: true });
   assert.equal(t.stage, 'done');
   assert.ok(t.champion);
   assert.deepEqual(t.fixtures.filter((f) => f.stage === 'playoff').map((f) => f.id), ['Q1', 'EL', 'Q2', 'F']);
   const table = T.standings(t);
-  assert.equal(table.reduce((s, r) => s + r.points, 0), 90);
+  assert.equal(table.reduce((s, r) => s + r.points, 0), 140);
   assert.ok(T.leaders(t).runs[0].runs > 0);
   assert.ok(['champion', 'runner-up', 'eliminated'].includes(T.humanStatus(t)));
 });
@@ -89,13 +89,14 @@ test('tournament: lineup rules', () => {
 
 test('tournament: format scales with the number of teams', () => {
   const all = auctionTeams();
-  for (const n of [2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+  for (const [n, format] of [2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap((k) => [[k, 'full'], [k, 'quick']])) {
     const teams = all.slice(0, n);
-    const t = T.createTournament({ auctionId: `N${n}`, auctionType: 'sprint11', teams, humanTeamId: teams[0].teamId, seed: n });
+    const t = T.createTournament({ auctionId: `N${n}`, auctionType: 'sprint11', teams, humanTeamId: teams[0].teamId, seed: n, format });
     const games = {};
     t.fixtures.forEach((f) => { games[f.homeId] = (games[f.homeId] || 0) + 1; games[f.awayId] = (games[f.awayId] || 0) + 1; });
-    const perTeam = n <= 5 ? 2 * (n - 1) : n - 1;
-    assert.ok(Object.values(games).every((g) => g === perTeam), `n=${n}`);
+    const perTeam = T.leagueGamesPerTeam(n, format);
+    if (format === 'full') assert.equal(perTeam, Math.min(2 * (n - 1), 14));
+    assert.ok(Object.values(games).every((g) => g === perTeam), `n=${n} ${format}`);
     T.simulateUntilHumanMatch(t, { includeHuman: true });
     assert.equal(t.stage, 'done', `n=${n}`);
     const playoffs = t.fixtures.filter((f) => f.stage === 'playoff').map((f) => f.id);
@@ -120,5 +121,15 @@ test('solo tournament never dead-ends after your own matches', () => {
       assert.ok(t.fixtures.filter((f) => f.result).length + t.fixtures.length > before, `seed ${seed}: no progress at step ${step}`);
     }
     assert.ok(t.champion, `seed ${seed}`);
+  }
+});
+
+test('solo: after your match the rest of the round is played, so the table stays level', () => {
+  const t = T.createTournament({ auctionId: 'LVL', auctionType: 'sprint11', teams: auctionTeams(), humanTeamId: 'CSK', seed: 4 });
+  for (let i = 0; i < 5; i += 1) {
+    T.simulateUntilHumanMatch(t);
+    T.simulateHumanMatch(t);
+    const played = new Set(T.standings(t).map((r) => r.played));
+    assert.equal(played.size, 1, `uneven table after my game ${i + 1}: ${[...played]}`);
   }
 });
