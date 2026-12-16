@@ -5,7 +5,7 @@ import { calculateCustomTeamState } from '../data/retentions.js';
 import { buildMega2025InitialTeams } from '../data/mega2025Players.js';
 import { toFiniteNumber, countOverseas, isOverseasPlayer, formatPurse, r2, r4 } from './auctionDisplay.js';
 import { ALL_PLAYERS, auctionPlayerById, getPlayerByOrderIndex, getNextBidAmount, generatePlayerOrder } from './auctionRules.js';
-import { evaluateBotBid } from './botEngine.js';
+import { evaluateBotBid, marketForLot } from './botEngine.js';
 import { simulateBotLot, simulateRemainingAuction } from './botSimulation.js';
 import { applyTradeToTeams, evaluateBotTradeOffer, validateTradeOffer } from './tradeEngine.js';
 import { computeExtendedTimerEndsAt } from './auctionTransactions.js';
@@ -334,11 +334,13 @@ export function localAuctionReducer(state, action) {
 
       const rng = createSeededRng(state.rngSeed + now);
       const shuffledBots = [...botTeams].sort(() => rng() - 0.5);
+      const market = marketForLot({ playerOrder: state.playerOrder, currentIndex: state.currentPlayerIndex, auctionType: state.auctionType, settings: state.settings, teams: state.roomTeams, squadLimit: state.squadLimit, initialBudget: state.settings?.budget || 120 });
 
       for (const bTeam of shuffledBots) {
         if (bTeam.userId === live.highBidderId) continue;
 
         const decision = evaluateBotBid({
+          market,
           player,
           currentBid: live.currentBid,
           highBidderId: live.highBidderId,

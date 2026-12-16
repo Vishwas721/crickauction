@@ -3,7 +3,7 @@ import { valuationRating } from './modernPool.js';
 import { slotNeedMultiplier } from './squadStructure.js';
 import { TEAMS } from '../data/teams.js';
 import { countOverseas, isOverseasPlayer, toFiniteNumber } from './auctionDisplay.js';
-import { ALL_PLAYERS, getNextBidAmount } from './auctionRules.js';
+import { ALL_PLAYERS, getNextBidAmount, getPlayerByOrderIndex } from './auctionRules.js';
 
 /**
  * Player Set → Tier Multipliers
@@ -174,6 +174,57 @@ function ratingAnchorValue(rating, initialBudget = 120, squadLimit = 25) {
 }
 
 /**
+ * What the rest of the auction looks like, so bots price a player against
+ * who is still to come and how much money is left in the room, not by name
+ * alone (modern pool only). Built by the caller once per lot.
+ *   upcoming: players still to be auctioned after this one (not owned)
+ *   teams:    every team in the room (humans included), with squad + purse
+ */
+export function buildBotMarket({ upcoming = [], teams = [], squadLimit = 25, initialBudget = 120 }) {
+  const slots = teams.reduce((n, t) => n + Math.max(0, squadLimit - (t.squad || []).length), 0);
+  const money = teams.reduce((n, t) => n + Math.max(0, toFiniteNumber(t.budgetRemaining, initialBudget)), 0);
+  const v2 = upcoming.filter((p) => p && p.ratingScale === 'v2');
+  const ratings = v2.map((p) => Number(p.rating) || 70).sort((a, b) => b - a);
+  const byRole = {};
+  for (const p of v2) (byRole[p.role] ||= []).push(Number(p.rating) || 70);
+  for (const list of Object.values(byRole)) list.sort((a, b) => b - a);
+  const worth = (r) => ratingAnchorValue(r, initialBudget, squadLimit);
+  const bought = ratings.slice(0, Math.max(1, slots));
+  const worthSum = bought.reduce((n, r) => n + worth(r), 0) || 1;
+  return {
+    slots,
+    teams: Math.max(1, teams.length),
+    ratings, // upcoming, best first
+    byRole,
+    // Rating of the last player the room can still afford slots for: anyone
+    // below it will be there later for less.
+    replacement: ratings[Math.min(ratings.length, Math.max(1, slots)) - 1] ?? 0,
+    // Money in the room per unit of talent still to be sold. Over 1: purses
+    // are rich, prices rise. Under 1: spend carefully.
+    liquidity: Math.max(0, money - slots * 0.3) / worthSum,
+    avgWorth: worthSum / bought.length,
+  };
+}
+
+// Market for the lot at playerOrder[currentIndex]: everyone after it that no
+// team owns yet.
+export function marketForLot({ playerOrder = [], currentIndex = 0, auctionType, settings, teams = [], squadLimit = 25, initialBudget = 120 }) {
+  const owned = new Set();
+  for (const t of teams) for (const m of t.squad || []) owned.add(typeof m === 'string' ? m : m?.id);
+  const upcoming = [];
+  for (let i = currentIndex + 1; i < playerOrder.length; i += 1) {
+    const p = getPlayerByOrderIndex(playerOrder[i], auctionType, settings);
+    if (p && !owned.has(p.id)) upcoming.push(p);
+  }
+  return buildBotMarket({ upcoming, teams, squadLimit, initialBudget });
+}
+
+// The k-th best upcoming rating (k from 1), or 0 when the pool runs dry.
+function upcomingRating(market, k) {
+  return market.ratings[Math.max(1, Math.round(k)) - 1] ?? 0;
+}
+
+/**
  * Computes a bot's max valuation for a player.
  * Returns a value in Cr that varies per team, per player, and per auction run.
  */
@@ -186,6 +237,7 @@ export function computeBotValuation({
   initialBudget = 120,
   auctionType,
   randomFn = Math.random,
+  market = null,
 }) {
   const isMiniAuction = auctionType === 'mini' || (!auctionType && initialBudget === 130);
   const basePrice = toFiniteNumber(player.basePrice, 0.30);
@@ -398,6 +450,48 @@ function computeIplStatsMultiplier(player) {
       * loyaltyMult * roleNeedMult * tacticalNeedMult * archetypeMult * squadUrgency * benchCoolMult * osScarcityMult
     : effectiveBase * willingnessFactor * ratingMult * statsMult * loyaltyMult * roleNeedMult * tacticalNeedMult * personalityMult * archetypeMult * urgencyBoost * squadUrgency * benchCoolMult * osScarcityMult * modeBudgetScale * earlyFloorMult;
 
+  // Market sense (modern pool): price against the rest of the auction.
+  let marketCapVal = Infinity;
+  let skipSlot = false;
+  if (isV2 && market && slotsLeft > 0) {
+    const r = Number(player.rating) || 70;
+    // Prices follow the money left in the room: overspend early and the
+    // later players come cheaper, keep money and they cost more.
+    maxVal *= Math.min(1.6, Math.max(0.55, Math.pow(market.liquidity, 0.75)));
+    // Slots are the scarce thing: don't fill one with a player when about as
+    // good (or better) will come later. A team's bar is the quality it can
+    // expect with the slots it has left; it drops as the pool thins.
+    const bar = Math.max(market.replacement, upcomingRating(market, slotsLeft * market.teams * 0.6));
+    const need = tacticalNeedMult * roleNeedMult;
+    // A team that needs this role still waits if plenty of better players
+    // of the same role are coming.
+    const roleBar = market.byRole?.[player.role]?.[market.teams - 1] ?? 0;
+    const effBar = need >= 1.25 && slotsLeft <= 4 ? Math.min(bar, roleBar) : bar;
+    if (r < effBar - 0.5) {
+      const gap = effBar - r;
+      maxVal *= gap >= 6 ? 0.25 : gap >= 3 ? 0.45 : 0.7;
+      // Clearly below what's still to come: leave the slot open, but only
+      // when plenty of better players of the same role are still to come
+      // (otherwise squads end up short of batters or keepers).
+      const roleList = market.byRole?.[player.role] || [];
+      let better = 0;
+      while (better < roleList.length && roleList[better] >= r + 1.5) better += 1;
+      if (gap >= 1.5 && slotsLeft > 1 && market.ratings.length >= market.slots * 2 && better >= market.teams * Math.max(0.5, 1.5 * Math.min(1, squadLimit / 25))) skipSlot = true;
+    }
+    // A player worth more than most of what's left is worth fighting for.
+    if (market.ratings.length && r > (upcomingRating(market, market.teams) || 0)) maxVal *= 1.08;
+    // Budget plan: keep enough for the rest of the squad. One star may take a
+    // big share, but a team that just paid 30 Cr eases off.
+    const free = Math.max(0, budgetRemaining - (slotsLeft - 1) * 0.3);
+    const w = ratingAnchorValue(r, initialBudget, squadLimit);
+    const rest = (slotsLeft - 1) * market.avgWorth;
+    const appetite = archetype === 'star_hunter' ? 1.5 : archetype === 'moneyball' ? 1.1 : 1.3;
+    marketCapVal = Math.max(basePrice, free * Math.min(1, (w / (w + rest)) * appetite));
+    // No single player is worth a quarter of the purse (IPL record: ~22%).
+    const ceiling = archetype === 'star_hunter' ? 0.28 : archetype === 'moneyball' ? 0.2 : 0.24;
+    marketCapVal = Math.min(marketCapVal, Math.max(basePrice, (initialBudget || 120) * ceiling));
+  }
+
   // Mini Auction purse-spending target: teams spend their remaining purse across remaining slots
   if (isMiniAuction && !isHundredMode && avgPerSlot >= 1.5) {
     const qualityMult = rating >= 80 ? 2.6 : rating >= 72 ? 1.85 : rating >= 64 ? 1.35 : 0.95;
@@ -414,7 +508,7 @@ function computeIplStatsMultiplier(player) {
   const remainingCapPct = isHundredMode
     ? 0.35
     : (isMiniAuction && slotsLeft <= 10 && avgPerSlot >= 2.0) ? Math.max(maxCapPercent, 0.55) : maxCapPercent;
-  maxVal = Math.min(maxVal, (initialBudget || 120) * maxCapPercent, budgetRemaining * remainingCapPct);
+  maxVal = Math.min(maxVal, (initialBudget || 120) * maxCapPercent, budgetRemaining * remainingCapPct, marketCapVal);
 
   // Uncapped / fringe ceiling guard (Mega/Classic only; Mini teams with big purses bid freely on uncapped gems)
   const isUncappedOrFringe = /^U[A-Z]+\d$/.test(set) || set === 'Set 4' || set === 'Set 5' || (basePrice <= 0.50 && rating < 76);
@@ -439,6 +533,9 @@ function computeIplStatsMultiplier(player) {
     maxVal = Math.min(maxVal, maxAffordable);
   }
 
+  // Below base price means "don't bid at all" (market says the slot is
+  // better spent on someone still to come).
+  if (skipSlot) return 0;
   maxVal = Math.max(basePrice, maxVal);
   return parseFloat(maxVal.toFixed(isHundredMode ? 4 : 2));
 }
@@ -466,6 +563,7 @@ export function evaluateBotBid({
   initialBudget = 120.0,
   auctionType,
   randomFn = Math.random,
+  market = null,
 }) {
   if (!player || !botTeam) return null;
 
@@ -537,6 +635,7 @@ export function evaluateBotBid({
     // Always the stable per-auction roll: re-rolling a bot's opinion on every
     // check let whole rooms lose interest at once and stars sold for peanuts.
     randomFn: Math.random,
+    market,
   });
 
   // 8. Bidding decision — only bid if next bid is within valuation

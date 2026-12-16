@@ -3,7 +3,7 @@ import { createLiveTournament, beginRound, tickTournament, tournamentDeadline, t
 import { canPlayTournament } from '../src/lib/tournament.js';
 import { transactBid, transactTeamSale } from '../src/lib/auctionTransactions.js';
 import { calculateBotDelay } from '../src/lib/soloAuctionSession.js';
-import { evaluateBotBid } from '../src/lib/botEngine.js';
+import { evaluateBotBid, marketForLot } from '../src/lib/botEngine.js';
 import { simulateBotLot, simulateRemainingAuction } from '../src/lib/botSimulation.js';
 import { calculateCustomTeamState } from '../src/data/retentions.js';
 import { buildMega2025InitialTeams } from '../src/data/mega2025Players.js';
@@ -217,8 +217,9 @@ export function alarmRoom(r, now) {
     scheduleBot(r, now);
     return 'BOT_ADDED';
   }
+  const market = marketForLot({ playerOrder: r.playerOrder, currentIndex: r.currentIndex, auctionType: r.auctionType, settings: r.settings, teams: r.roomTeams, squadLimit: r.squadLimit, initialBudget: r.settings.budget });
   for (const t of r.roomTeams.filter(t => t.userId.startsWith('bot_')).sort(() => Math.random() - 0.5)) {
-    const proposal = evaluateBotBid({ ...r, ...live, initialBudget: r.settings.budget, player: lotPlayer(r), botTeam: t });
+    const proposal = evaluateBotBid({ ...r, ...live, initialBudget: r.settings.budget, player: lotPlayer(r), botTeam: t, market });
     if (proposal) return bid(r, t.userId, { amount: proposal.nextBid, expectedPlayerId: live.playerId }, now);
   }
   // Every bot hesitated: look again shortly instead of letting the lot sell cheap.
