@@ -24,7 +24,7 @@ function runUntil(t, clock, isOnline, done, actor = () => {}) {
 test('live tournament: all-offline humans still finish (AI decides on timeouts)', () => {
   const ts = teams(7);
   const humanUsers = { [ts[0].teamId]: 'u1', [ts[1].teamId]: 'u2', [ts[2].teamId]: 'u3' };
-  const t = L.createLiveTournament({ id: 'LV1', auctionType: 'sprint11', teams: ts, humanUsers, seed: 1 });
+  const t = L.createLiveTournament({ id: 'LV1', auctionType: 'sprint11', teams: ts, humanUsers, seed: 1, format: 'quick' });
   const clock = { now: 1000 };
   L.beginRound(t, clock.now);
   runUntil(t, clock, () => false, () => t.stage === 'done');

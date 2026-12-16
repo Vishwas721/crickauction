@@ -25,8 +25,8 @@ export const LIVE_TIMING = {
   roundBreak: 20000,
 };
 
-export function createLiveTournament({ id, auctionType, teams, humanUsers, seed }) {
-  const t = createTournament({ auctionId: id, auctionType, teams, humanTeamIds: Object.keys(humanUsers), seed });
+export function createLiveTournament({ id, auctionType, teams, humanUsers, seed, format = 'full' }) {
+  const t = createTournament({ auctionId: id, auctionType, teams, humanTeamIds: Object.keys(humanUsers), seed, format });
   t.mode = 'live';
   t.humanTeamId = null;
   t.humanUsers = { ...humanUsers };

@@ -6,7 +6,7 @@ import useDocumentTitle from '../hooks/useDocumentTitle';
 import { useAuth } from '../contexts/AuthContext';
 import { openRoom } from '../lib/roomSocket';
 import { oversText } from '../lib/matchEngine';
-import { playoffFormat, stageLabel, standings } from '../lib/tournament';
+import { leagueGamesPerTeam, playoffFormat, stageLabel, standings } from '../lib/tournament';
 import {
   FixturesTab, MatchCentre, Panel, ResultLine, SquadTab, StatsTab, TableTab, TeamBadge,
 } from '../components/tournament/TournamentUI';
@@ -120,6 +120,7 @@ export default function LiveTournament() {
 export function LiveTournamentView({ id, room, user, loading, error, send, now, validId = true }) {
   const [tab, setTab] = useState('round');
   const [watching, setWatching] = useState(null);
+  const [format, setFormat] = useState('full');
 
   const shell = (children) => (
     <div className="relative min-h-screen bg-transparent text-white font-sans overflow-x-clip">
@@ -153,15 +154,24 @@ export function LiveTournamentView({ id, room, user, loading, error, send, now, 
   if (!raw) {
     const n = room.roomTeams.length;
     const humans = room.roomTeams.filter((t) => !t.userId.startsWith('bot_')).length;
-    const format = n >= 6 ? `${n - 1} league matches each, then IPL playoffs for the top 4` : `${2 * (n - 1)} league matches each (home and away), then a final between the top 2`;
+    const games = leagueGamesPerTeam(n, format);
+    const finish = n >= 6 ? 'IPL playoffs for the top 4' : 'a final between the top 2';
     return shell(
       <Panel className="space-y-4 text-center">
         <h1 className="text-2xl font-black">Friends' T20 Tournament</h1>
-        <p className="text-sm text-slate-300">{n} teams ({humans} human{humans === 1 ? '' : 's'}{n > humans ? `, ${n - humans} AI` : ''}). {format}. Rounds are played together, live.</p>
+        <p className="text-sm text-slate-300">{n} teams ({humans} human{humans === 1 ? '' : 's'}{n > humans ? `, ${n - humans} AI` : ''}). Rounds are played together, live.</p>
+        <div className="mx-auto grid max-w-md grid-cols-2 gap-2">
+          {[['full', 'Full IPL season', `${leagueGamesPerTeam(n, 'full')} games each`], ['quick', 'Quick season', `${leagueGamesPerTeam(n, 'quick')} games each`]].map(([k, title, sub]) => (
+            <button key={k} disabled={!isHost} onClick={() => setFormat(k)} className={`rounded-xl border p-3 text-left ${format === k ? 'border-emerald-400/60 bg-emerald-500/10' : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'} disabled:cursor-default`}>
+              <span className="block font-black text-sm">{title}</span><span className="text-xs text-slate-400">{sub}</span>
+            </button>
+          ))}
+        </div>
+        <p className="text-sm text-slate-300">{games} league games each, then {finish}.</p>
         <div className="flex flex-wrap justify-center gap-1.5">{room.roomTeams.map((t) => <span key={t.teamId} className="rounded bg-white/10 px-2 py-0.5 text-xs font-bold">{t.teamId}{t.userId.startsWith('bot_') ? ' (AI)' : ''}</span>)}</div>
         <p className="text-xs text-slate-500">Each over: the batting side picks Defend / Normal / Attack, the bowling side picks the bowler, 25 seconds each. If you're away or out of time, the AI captain decides for you.</p>
         {isHost ? (
-          <button onClick={() => send({ type: 't:start' })} className="rounded-xl bg-emerald-500 px-6 py-3 font-black text-black hover:bg-emerald-400">Start the tournament</button>
+          <button onClick={() => send({ type: 't:start', format })} className="rounded-xl bg-emerald-500 px-6 py-3 font-black text-black hover:bg-emerald-400">Start the tournament</button>
         ) : <p className="text-sm text-slate-400">Waiting for the host to start it… Stay on this page.</p>}
       </Panel>,
     );

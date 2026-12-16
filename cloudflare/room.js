@@ -192,7 +192,7 @@ function tournament(r, uid, a, now) {
         squad: (t.squad || []).map(s => auctionPlayerById(typeof s === 'string' ? s : s?.id, r)).filter(Boolean),
       };
     });
-    r.tournament = createLiveTournament({ id: r.id, auctionType: r.auctionType, teams, humanUsers, seed: r.id + ':' + now });
+    r.tournament = createLiveTournament({ id: r.id, auctionType: r.auctionType, teams, humanUsers, seed: r.id + ':' + now, format: a.format === 'quick' ? 'quick' : 'full' });
     beginRound(r.tournament, now);
     log(r, now, 'Tournament started!');
     return 'TOURNAMENT_UPDATE';
