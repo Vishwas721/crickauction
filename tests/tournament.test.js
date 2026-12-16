@@ -103,3 +103,22 @@ test('tournament: format scales with the number of teams', () => {
     assert.ok(t.champion);
   }
 });
+
+// Mirrors the solo Play tab: at every point there must be a button that moves
+// the tournament forward (regression: stuck after your 9th league match).
+test('solo tournament never dead-ends after your own matches', () => {
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const t = T.createTournament({ auctionId: `S${seed}`, auctionType: 'sprint11', teams: auctionTeams(), humanTeamId: 'CSK', seed });
+    for (let step = 0; step < 200 && !t.champion; step += 1) {
+      const before = t.fixtures.filter((f) => f.result).length + t.fixtures.length;
+      const status = T.humanStatus(t);
+      const humanNext = t.fixtures.find((f) => !f.result && T.involvesHuman(t, f));
+      if (status === 'eliminated') T.simulateUntilHumanMatch(t, { includeHuman: true }); // "Simulate to the final"
+      else if (humanNext) { T.simulateUntilHumanMatch(t); T.simulateHumanMatch(t); } // "Quick sim"
+      else if (T.nextFixture(t)) T.simulateUntilHumanMatch(t); // "Simulate the other matches"
+      else assert.fail(`seed ${seed}: no button available (stage ${t.stage}, status ${status})`);
+      assert.ok(t.fixtures.filter((f) => f.result).length + t.fixtures.length > before, `seed ${seed}: no progress at step ${step}`);
+    }
+    assert.ok(t.champion, `seed ${seed}`);
+  }
+});

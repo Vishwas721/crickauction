@@ -8,7 +8,7 @@ import {
 } from '../lib/matchEngine';
 import {
   deleteTournament, finishLiveMatch, fixtureById, humanStatus, involvesHuman, loadTournament, nextFixture, saveTournament,
-  setLineup, simulateHumanMatch, simulateUntilHumanMatch, stageLabel, standings, startLiveMatch, teamXI,
+  setLineup, simulateHumanMatch, simulateUntilHumanMatch, stageLabel, standings, startLiveMatch, teamXI, playoffFormat,
 } from '../lib/tournament';
 import {
   FixturesTab, MatchCentre, Panel, ResultLine, SquadTab, StatsTab, TableTab, TeamBadge,
@@ -72,6 +72,19 @@ function PlayTab({ t, onChange, setTab }) {
           <p className="text-lg font-black">You're out of the tournament</p>
           <p className="text-sm text-slate-400">Watch how the rest plays out.</p>
           <button onClick={() => run((n) => simulateUntilHumanMatch(n, { includeHuman: true }))} className="rounded-xl bg-white px-5 py-2.5 font-black text-black hover:bg-slate-200">Simulate to the final</button>
+        </Panel>
+      )}
+
+      {!t.champion && status === 'alive' && !humanNext && next && (
+        // Your games are done for now: the rest of the league (or the other
+        // playoff) has to finish before your next fixture exists.
+        <Panel className="text-center space-y-3">
+          <p className="text-lg font-black">{t.stage === 'league' ? 'Your league games are done!' : 'Waiting for your next opponent'}</p>
+          <p className="text-sm text-slate-400">
+            {t.fixtures.filter((f) => !f.result).length} other match{t.fixtures.filter((f) => !f.result).length === 1 ? '' : 'es'} to finish first
+            {t.stage === 'league' ? `. The top ${playoffFormat(t) === 'ipl' ? 4 : 2} go through.` : '.'}
+          </p>
+          <button onClick={() => run((n) => simulateUntilHumanMatch(n))} className="flex items-center gap-2 mx-auto rounded-xl bg-emerald-500 px-6 py-3 font-black text-black hover:bg-emerald-400"><FastForward size={16} /> Simulate the other matches</button>
         </Panel>
       )}
 
