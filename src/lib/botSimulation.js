@@ -1,7 +1,7 @@
 import { IPL_PLAYERS } from '../data/players.js';
 import { findTeamById, getTeamBotName } from '../data/teams.js';
 import { toFiniteNumber } from './auctionDisplay.js';
-import { evaluateBotBid } from './botEngine.js';
+import { evaluateBotBid, marketForLot } from './botEngine.js';
 import { ALL_PLAYERS, getPlayerByOrderIndex } from './auctionRules.js';
 
 /**
@@ -36,6 +36,8 @@ export function simulateBotLot({
   overseasLimit = 8,
   initialBudget = 120.0,
   randomFn = Math.random,
+  auctionType,
+  market = null,
 }) {
   if (!player || !Array.isArray(botTeams) || botTeams.length === 0) {
     return {
@@ -52,11 +54,11 @@ export function simulateBotLot({
   let leadingBidderName = highBidderName || '';
   let leadingTeamId = highBidderTeamId || '';
 
-  // Up to 50 bidding iterations to prevent infinite loop
+  // Enough steps for a star to reach 30+ Cr in 0.2-1 Cr increments
   let bidsPlaced = 0;
   let someoneBid = true;
 
-  while (someoneBid && bidsPlaced < 50) {
+  while (someoneBid && bidsPlaced < (initialBudget <= 10 ? 50 : 400)) {
     someoneBid = false;
 
     // Shuffle bots for fairness in tie-breaking
@@ -74,6 +76,8 @@ export function simulateBotLot({
         overseasLimit,
         initialBudget,
         randomFn,
+        auctionType,
+        market,
       });
 
       if (decision && decision.shouldBid) {
@@ -165,6 +169,8 @@ export function simulateRemainingAuction({
         const botTeams = simulatedTeams.filter((t) => t.userId !== humanUserId);
         const lotRes = simulateBotLot({
           player: livePlayer,
+          auctionType: mode,
+          market: marketForLot({ playerOrder, currentIndex: currentPlayerIndex, auctionType: mode, settings, teams: simulatedTeams, squadLimit, initialBudget }),
           botTeams,
           currentBid: currentLive.currentBid || 0,
           highBidderId: currentLive.highBidderId || '',
@@ -196,15 +202,15 @@ export function simulateRemainingAuction({
   }
 
   // 2. Iterate remaining player order
-  const remainingIndices = playerOrder.slice(currentPlayerIndex + 1);
-
-  for (const pIdx of remainingIndices) {
-    const player = getPlayerByOrderIndex(pIdx, mode, settings);
+  for (let pos = currentPlayerIndex + 1; pos < playerOrder.length; pos += 1) {
+    const player = getPlayerByOrderIndex(playerOrder[pos], mode, settings);
     if (!player || alreadyOwnedIds.has(player.id)) continue;
 
     const botTeams = simulatedTeams.filter((t) => t.userId !== humanUserId);
     const lotRes = simulateBotLot({
       player,
+      auctionType: mode,
+      market: marketForLot({ playerOrder, currentIndex: pos, auctionType: mode, settings, teams: simulatedTeams, squadLimit, initialBudget }),
       botTeams,
       currentBid: 0,
       highBidderId: '',
